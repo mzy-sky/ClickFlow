@@ -46,4 +46,4 @@ Get-FileHash .\ClickFlow.exe -Algorithm SHA256
 
 ## 许可证
 
-[MIT](../LICENSE)
+[MIT License](https://github.com/mzy-sky/ClickFlow/blob/main/LICENSE)
