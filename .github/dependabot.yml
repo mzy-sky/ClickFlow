@@ -1,0 +1,15 @@
+version: 2
+
+updates:
+  # 保持 GitHub Actions 依赖为最新（包括安全修复），并同步固定到新的提交 SHA
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "ci"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
