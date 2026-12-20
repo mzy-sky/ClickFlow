@@ -1,0 +1,51 @@
+# ---- Build outputs ----
+build/
+out/
+cmake-build-*/
+Release/
+Debug/
+x64/
+*.exe
+*.dll
+*.obj
+*.pdb
+*.lib
+*.ilk
+*.exp
+*.idb
+*.ipdb
+*.iobj
+*.res
+*.log
+*.tlog
+/dist/
+
+# ---- IDE / editor / OS ----
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.sln.docstates
+*.swp
+*~
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# ---- Local tool / runtime data ----
+.workbuddy/
+*.miora
+*.tmp
+config.ini
+*.db
+*.sqlite
+
+# ---- Secrets (extra safety net; never commit these) ----
+.env
+.env.*
+*.pem
+*.key
+*.pfx
+*.p12
+id_rsa*

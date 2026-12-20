@@ -1,0 +1,2413 @@
+#include "app.h"
+
+#include <windowsx.h>
+#include <uxtheme.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+
+#include "resource.h"
+
+namespace clickflow {
+
+namespace {
+
+constexpr wchar_t kMainClass[] = L"ClickFlowMainWindow";
+constexpr int kDefaultWidth = 1000;
+constexpr int kDefaultHeight = 720;
+constexpr int kMinWidth = 900;
+constexpr int kMinHeight = 640;
+
+enum ControlId : int {
+    ID_LIST = 100,
+    ID_EDIT_X,
+    ID_EDIT_Y,
+    ID_EDIT_KEY,
+    ID_EDIT_TEXT,
+    ID_EDIT_DURATION,
+    ID_EDIT_WAIT,
+    ID_EDIT_LOOP_COUNT,
+    ID_EDIT_LOOP_INTERVAL,
+    ID_EDIT_START_DELAY,
+    ID_BTN_ADD,
+    ID_BTN_COPY,
+    ID_BTN_DELETE,
+    ID_BTN_UP,
+    ID_BTN_DOWN,
+    ID_BTN_TYPE,
+    ID_BTN_PICK,
+    ID_BTN_RUN,
+    ID_CHK_ENABLED,
+    ID_CHK_MINIMIZE,
+};
+
+enum TimerId : UINT_PTR {
+    TIMER_PICK = 1,
+    TIMER_TRANSIENT = 2,
+    TIMER_SAVE = 3,
+    TIMER_COUNTDOWN = 4,
+};
+
+enum HotkeyId : int {
+    HOTKEY_F6 = 1,
+    HOTKEY_F7 = 2,
+    HOTKEY_F8 = 3,
+};
+
+constexpr UINT WM_APP_PROGRESS = WM_APP + 1;
+constexpr UINT WM_APP_DONE = WM_APP + 2;
+
+// ---------------------------------------------------------------------------
+// Palette
+// ---------------------------------------------------------------------------
+const Gdiplus::Color kColorBg(0xF3, 0xF5, 0xF9);
+const Gdiplus::Color kColorCard(0xFF, 0xFF, 0xFF);
+const Gdiplus::Color kColorCardBorder(0xE3, 0xE8, 0xF0);
+const Gdiplus::Color kColorCardShadow(0xE8, 0xED, 0xF4);
+const Gdiplus::Color kColorText(0x1E, 0x29, 0x3B);
+const Gdiplus::Color kColorTextSoft(0x33, 0x41, 0x55);
+const Gdiplus::Color kColorSecondary(0x64, 0x74, 0x8B);
+const Gdiplus::Color kColorMuted(0x8A, 0x98, 0xAD);
+const Gdiplus::Color kColorAccent(0x25, 0x63, 0xEB);
+const Gdiplus::Color kColorFieldBorder(0xCB, 0xD5, 0xE1);
+const Gdiplus::Color kColorFieldBorderDisabled(0xE2, 0xE8, 0xF0);
+const Gdiplus::Color kColorFieldBgDisabled(0xF8, 0xFA, 0xFC);
+const Gdiplus::Color kColorPreviewBg(0xF8, 0xFA, 0xFC);
+const Gdiplus::Color kColorPreviewBorder(0xE2, 0xE8, 0xF0);
+
+// ---------------------------------------------------------------------------
+// Small helpers
+// ---------------------------------------------------------------------------
+std::wstring GetEditText(HWND edit) {
+    if (edit == nullptr) {
+        return {};
+    }
+    const int length = GetWindowTextLengthW(edit);
+    if (length <= 0) {
+        return {};
+    }
+    std::wstring text(static_cast<size_t>(length), L'\0');
+    GetWindowTextW(edit, text.data(), length + 1);
+    return text;
+}
+
+int GetEditIntClamped(HWND edit, int lo, int hi) {
+    int value = 0;
+    if (edit != nullptr) {
+        const std::wstring text = GetEditText(edit);
+        if (!TryParseInt(text, value)) {
+            value = 0;
+        }
+    }
+    return ClampInt(value, lo, hi);
+}
+
+void AddRoundPath(Gdiplus::GraphicsPath& path, float x, float y, float w, float h, float radius) {
+    if (w <= 0.0f || h <= 0.0f) {
+        return;
+    }
+    float r = radius;
+    const float maxRadius = std::min(w, h) / 2.0f;
+    if (r > maxRadius) {
+        r = maxRadius;
+    }
+    if (r < 0.0f) {
+        r = 0.0f;
+    }
+    if (r <= 0.01f) {
+        path.AddRectangle(Gdiplus::RectF(x, y, w, h));
+        return;
+    }
+    const float d = r * 2.0f;
+    path.AddArc(x, y, d, d, 180.0f, 90.0f);
+    path.AddArc(x + w - d, y, d, d, 270.0f, 90.0f);
+    path.AddArc(x + w - d, y + h - d, d, d, 0.0f, 90.0f);
+    path.AddArc(x, y + h - d, d, d, 90.0f, 90.0f);
+    path.CloseFigure();
+}
+
+void FillRoundRect(Gdiplus::Graphics& g, const RECT& rc, float radius, const Gdiplus::Color& color) {
+    const float w = static_cast<float>(rc.right - rc.left);
+    const float h = static_cast<float>(rc.bottom - rc.top);
+    if (w <= 0.0f || h <= 0.0f) {
+        return;
+    }
+    Gdiplus::GraphicsPath path;
+    AddRoundPath(path, static_cast<float>(rc.left), static_cast<float>(rc.top), w, h, radius);
+    Gdiplus::SolidBrush brush(color);
+    g.FillPath(&brush, &path);
+}
+
+void StrokeRoundRect(Gdiplus::Graphics& g, const RECT& rc, float radius, const Gdiplus::Color& color, float width) {
+    const float w = static_cast<float>(rc.right - rc.left);
+    const float h = static_cast<float>(rc.bottom - rc.top);
+    if (w <= 0.0f || h <= 0.0f) {
+        return;
+    }
+    Gdiplus::GraphicsPath path;
+    AddRoundPath(path, static_cast<float>(rc.left), static_cast<float>(rc.top), w, h, radius);
+    Gdiplus::Pen pen(color, width);
+    g.DrawPath(&pen, &path);
+}
+
+void DrawGpText(Gdiplus::Graphics& g, const std::wstring& text, const Gdiplus::Font& font, const RECT& rc,
+                const Gdiplus::Color& color,
+                Gdiplus::StringAlignment hAlign = Gdiplus::StringAlignmentNear,
+                Gdiplus::StringAlignment vAlign = Gdiplus::StringAlignmentCenter, bool wrap = false,
+                int maxLines = 1) {
+    if (text.empty() || rc.right <= rc.left || rc.bottom <= rc.top) {
+        return;
+    }
+    (void)maxLines; // Line count is bounded by the layout rectangle and LineLimit.
+    Gdiplus::StringFormat fmt;
+    fmt.SetAlignment(hAlign);
+    fmt.SetLineAlignment(vAlign);
+    fmt.SetHotkeyPrefix(Gdiplus::HotkeyPrefixNone);
+    if (wrap) {
+        // Whole lines only; anything below the layout rectangle is clipped.
+        fmt.SetFormatFlags(Gdiplus::StringFormatFlagsLineLimit);
+        fmt.SetTrimming(Gdiplus::StringTrimmingEllipsisCharacter);
+    } else {
+        fmt.SetFormatFlags(Gdiplus::StringFormatFlagsNoWrap | Gdiplus::StringFormatFlagsLineLimit);
+        fmt.SetTrimming(Gdiplus::StringTrimmingEllipsisCharacter);
+    }
+    const Gdiplus::RectF layout(static_cast<Gdiplus::REAL>(rc.left), static_cast<Gdiplus::REAL>(rc.top),
+                                static_cast<Gdiplus::REAL>(rc.right - rc.left),
+                                static_cast<Gdiplus::REAL>(rc.bottom - rc.top));
+    Gdiplus::SolidBrush brush(color);
+    g.DrawString(text.c_str(), static_cast<INT>(text.size()), &font, layout, &fmt, &brush);
+}
+
+}  // namespace
+
+// ===========================================================================
+// Construction
+// ===========================================================================
+App::App() = default;
+
+App::~App() {
+    if (stopEvent_ != nullptr) {
+        SetEvent(stopEvent_);
+    }
+    if (worker_.joinable()) {
+        worker_.join();
+    }
+    if (stopEvent_ != nullptr) {
+        CloseHandle(stopEvent_);
+        stopEvent_ = nullptr;
+    }
+    DestroyResources();
+}
+
+bool App::Create(HINSTANCE instance, int showCmd) {
+    instance_ = instance;
+    UINT systemDpi = GetDpiForSystem();
+    dpi_ = systemDpi > 0 ? static_cast<int>(systemDpi) : 96;
+
+    WNDCLASSEXW wc{};
+    wc.cbSize = sizeof(wc);
+    wc.style = CS_HREDRAW | CS_VREDRAW;
+    wc.lpfnWndProc = WndProc;
+    wc.hInstance = instance;
+    wc.hIcon = static_cast<HICON>(LoadImageW(instance, MAKEINTRESOURCEW(IDI_APP_ICON), IMAGE_ICON,
+                                             GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON), LR_DEFAULTCOLOR));
+    wc.hIconSm = static_cast<HICON>(LoadImageW(instance, MAKEINTRESOURCEW(IDI_APP_ICON), IMAGE_ICON,
+                                               GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON),
+                                               LR_DEFAULTCOLOR));
+    wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+    wc.lpszClassName = kMainClass;
+    if (RegisterClassExW(&wc) == 0 && GetLastError() != ERROR_CLASS_ALREADY_EXISTS) {
+        return false;
+    }
+
+    const DWORD style = WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN;
+    RECT wr{0, 0, MulDiv(kDefaultWidth, dpi_, 96), MulDiv(kDefaultHeight, dpi_, 96)};
+    AdjustWindowRectExForDpi(&wr, style, FALSE, 0, static_cast<UINT>(dpi_));
+    RECT work{};
+    SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0);
+    const int winW = wr.right - wr.left;
+    const int winH = wr.bottom - wr.top;
+    const int posX = work.left + std::max(0, static_cast<int>((work.right - work.left) - winW) / 2);
+    const int posY = work.top + std::max(0, static_cast<int>((work.bottom - work.top) - winH) / 2);
+
+    hwnd_ = CreateWindowExW(0, kMainClass, L"ClickFlow 连点器", style, posX, posY, winW, winH, nullptr, nullptr,
+                            instance, this);
+    if (hwnd_ == nullptr) {
+        return false;
+    }
+
+    const UINT windowDpi = GetDpiForWindow(hwnd_);
+    if (windowDpi > 0) {
+        dpi_ = static_cast<int>(windowDpi);
+    }
+
+    CreateFonts();
+    UpdateLayoutMetrics(); // Computes m_ before any child exists.
+    CreateChildControls();
+    ApplyFontsToControls();
+    RebuildRowImageList();
+
+    LoadConfig();
+    ApplyLoadedConfigToUi();
+    RegisterHotkeys();
+
+    UpdateLayoutMetrics(); // Positions and shows/hides children.
+
+    if (!configWarning_.empty()) {
+        SetTransientStatus(L"配置读取失败，已使用默认设置", StatusKind::Warning, 3500);
+    } else {
+        UpdateIdleStatus(true);
+    }
+
+    InvalidateRect(hwnd_, nullptr, TRUE);
+    ShowWindow(hwnd_, showCmd);
+    UpdateWindow(hwnd_);
+    return true;
+}
+
+int App::RunMessageLoop() {
+    MSG msg{};
+    while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
+        if (hwnd_ != nullptr && IsWindow(hwnd_) && IsDialogMessageW(hwnd_, &msg)) {
+            continue;
+        }
+        TranslateMessage(&msg);
+        DispatchMessageW(&msg);
+    }
+    return static_cast<int>(msg.wParam);
+}
+
+void App::DestroyResources() {
+    DestroyFonts();
+    if (rowImageList_ != nullptr) {
+        ImageList_Destroy(rowImageList_);
+        rowImageList_ = nullptr;
+    }
+    resourcesReady_ = false;
+    hwnd_ = nullptr;
+}
+
+// ===========================================================================
+// Fonts & brushes
+// ===========================================================================
+void App::CreateFonts() {
+    DestroyFonts();
+
+    const wchar_t* candidates[] = {L"Microsoft YaHei UI", L"Microsoft YaHei", L"Segoe UI"};
+    fontFace_ = L"Segoe UI";
+    for (const wchar_t* name : candidates) {
+        Gdiplus::FontFamily probe(name);
+        if (probe.GetLastStatus() == Gdiplus::Ok && probe.IsAvailable()) {
+            fontFace_ = name;
+            break;
+        }
+    }
+
+    fontFamily_ = std::make_unique<Gdiplus::FontFamily>(fontFace_.c_str());
+
+    auto makeGdiFont = [this](int px, int weight) -> HFONT {
+        return CreateFontW(-S(px), 0, 0, 0, weight, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
+                           CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, fontFace_.c_str());
+    };
+    gdiBody_ = makeGdiFont(13, FW_NORMAL);
+    gdiBold_ = makeGdiFont(12, FW_BOLD);
+    gdiHeader_ = makeGdiFont(11, FW_BOLD);
+    gdiRun_ = makeGdiFont(14, FW_BOLD);
+    brushWhite_ = CreateSolidBrush(RGB(255, 255, 255));
+    brushDisabled_ = CreateSolidBrush(RGB(0xF8, 0xFA, 0xFC));
+
+    auto makeFont = [this](float px, int style) -> std::unique_ptr<Gdiplus::Font> {
+        return std::make_unique<Gdiplus::Font>(fontFamily_.get(), px * static_cast<float>(dpi_) / 96.0f, style,
+                                               Gdiplus::UnitPixel);
+    };
+    fTitle_ = makeFont(22.0f, Gdiplus::FontStyleBold);
+    fSubtitle_ = makeFont(12.0f, Gdiplus::FontStyleRegular);
+    fCardTitle_ = makeFont(15.0f, Gdiplus::FontStyleBold);
+    fBody_ = makeFont(13.0f, Gdiplus::FontStyleRegular);
+    fBold_ = makeFont(13.0f, Gdiplus::FontStyleBold);
+    fSmall_ = makeFont(11.5f, Gdiplus::FontStyleRegular);
+    fSmallBold_ = makeFont(11.5f, Gdiplus::FontStyleBold);
+    fPreview_ = makeFont(12.5f, Gdiplus::FontStyleRegular);
+    resourcesReady_ = true;
+}
+
+void App::DestroyFonts() {
+    fPreview_.reset();
+    fSmallBold_.reset();
+    fSmall_.reset();
+    fBold_.reset();
+    fBody_.reset();
+    fCardTitle_.reset();
+    fSubtitle_.reset();
+    fTitle_.reset();
+    fontFamily_.reset();
+
+    if (gdiBody_ != nullptr) {
+        DeleteObject(gdiBody_);
+        gdiBody_ = nullptr;
+    }
+    if (gdiBold_ != nullptr) {
+        DeleteObject(gdiBold_);
+        gdiBold_ = nullptr;
+    }
+    if (gdiHeader_ != nullptr) {
+        DeleteObject(gdiHeader_);
+        gdiHeader_ = nullptr;
+    }
+    if (gdiRun_ != nullptr) {
+        DeleteObject(gdiRun_);
+        gdiRun_ = nullptr;
+    }
+    if (brushWhite_ != nullptr) {
+        DeleteObject(brushWhite_);
+        brushWhite_ = nullptr;
+    }
+    if (brushDisabled_ != nullptr) {
+        DeleteObject(brushDisabled_);
+        brushDisabled_ = nullptr;
+    }
+}
+
+void App::ApplyFontsToControls() {
+    const HWND edits[] = {editX_, editY_, editKey_, editText_, editDuration_, editWait_,
+                          editLoopCount_, editLoopInterval_, editStartDelay_};
+    for (HWND edit : edits) {
+        if (edit != nullptr) {
+            SendMessageW(edit, WM_SETFONT, reinterpret_cast<WPARAM>(gdiBody_), TRUE);
+        }
+    }
+    if (list_ != nullptr) {
+        SendMessageW(list_, WM_SETFONT, reinterpret_cast<WPARAM>(gdiBody_), TRUE);
+        const HWND header = ListView_GetHeader(list_);
+        if (header != nullptr) {
+            SendMessageW(header, WM_SETFONT, reinterpret_cast<WPARAM>(gdiHeader_), TRUE);
+        }
+    }
+    const HWND smallButtons[] = {btnAdd_, btnCopy_, btnDelete_, btnUp_, btnDown_, btnPick_};
+    for (HWND button : smallButtons) {
+        ui::SetControlFont(button, gdiBold_);
+    }
+    ui::SetControlFont(btnType_, gdiBody_);
+    ui::SetControlFont(btnRun_, gdiRun_);
+    ui::SetControlFont(chkEnabled_, gdiBody_);
+    ui::SetControlFont(chkMinimize_, gdiBody_);
+}
+
+void App::RebuildRowImageList() {
+    if (list_ == nullptr) {
+        return;
+    }
+    const int rowHeight = S(34);
+    HDC screen = GetDC(nullptr);
+    HDC memory = CreateCompatibleDC(screen);
+    HBITMAP bitmap = CreateCompatibleBitmap(screen, 1, rowHeight);
+    HGDIOBJ oldBitmap = SelectObject(memory, bitmap);
+    RECT fillRect{0, 0, 1, rowHeight};
+    FillRect(memory, &fillRect, brushWhite_ != nullptr ? brushWhite_ : static_cast<HBRUSH>(GetStockObject(WHITE_BRUSH)));
+    SelectObject(memory, oldBitmap);
+    DeleteDC(memory);
+    ReleaseDC(nullptr, screen);
+
+    HIMAGELIST newList = ImageList_Create(1, rowHeight, ILC_COLOR32, 1, 1);
+    if (newList != nullptr) {
+        ImageList_Add(newList, bitmap, nullptr);
+    }
+    DeleteObject(bitmap);
+    if (newList == nullptr) {
+        return;
+    }
+    HIMAGELIST previous = rowImageList_;
+    rowImageList_ = newList;
+    ListView_SetImageList(list_, rowImageList_, LVSIL_SMALL);
+    if (previous != nullptr) {
+        ImageList_Destroy(previous);
+    }
+}
+
+// ===========================================================================
+// Layout
+// ===========================================================================
+RECT App::Px(const RECT& base) const {
+    return RECT{MulDiv(base.left, dpi_, 96), MulDiv(base.top, dpi_, 96), MulDiv(base.right, dpi_, 96),
+                MulDiv(base.bottom, dpi_, 96)};
+}
+
+int App::S(int value) const {
+    return MulDiv(value, dpi_, 96);
+}
+
+float App::Sf(float value) const {
+    return value * static_cast<float>(dpi_) / 96.0f;
+}
+
+void App::UpdateLayoutMetrics() {
+    if (hwnd_ == nullptr) {
+        return;
+    }
+    RECT client{};
+    GetClientRect(hwnd_, &client);
+    const int physW = client.right - client.left;
+    const int physH = client.bottom - client.top;
+    if (physW <= 0 || physH <= 0) {
+        return;
+    }
+
+    const int W = MulDiv(physW, 96, dpi_);
+    const int H = MulDiv(physH, 96, dpi_);
+
+    LayoutMetrics m{};
+    m.header = RECT{0, 0, W, 62};
+
+    const int margin = 16;
+    const int gap = 12;
+    const int headerH = 62;
+    const int bottomH = 90;
+    const int bottomTop = H - margin - bottomH;
+    const int contentTop = headerH;
+    const int contentBottom = bottomTop - gap;
+    const int totalW = W - 2 * margin;
+    const int leftW = ((totalW - gap) * 57) / 100;
+    const int rightW = totalW - gap - leftW;
+
+    m.leftCard = RECT{margin, contentTop, margin + leftW, contentBottom};
+    m.rightCard = RECT{margin + leftW + gap, contentTop, W - margin, contentBottom};
+    m.bottomCard = RECT{margin, bottomTop, W - margin, H - margin};
+
+    // ---- Left card -------------------------------------------------------
+    const int lx = m.leftCard.left + 16;
+    const int lw = leftW - 32;
+    m.leftTitle = RECT{lx, contentTop + 12, lx + lw / 2, contentTop + 35};
+    m.leftCount = RECT{lx + lw / 2, contentTop + 12, lx + lw, contentTop + 35};
+    const int tbH = 32;
+    const int tbY = m.leftCard.bottom - 14 - tbH;
+    m.btnAdd = RECT{lx, tbY, lx + 108, tbY + tbH};
+    m.btnCopy = RECT{m.btnAdd.right + 8, tbY, m.btnAdd.right + 8 + 64, tbY + tbH};
+    m.btnDelete = RECT{m.btnCopy.right + 8, tbY, m.btnCopy.right + 8 + 64, tbY + tbH};
+    m.btnDown = RECT{lx + lw - 62, tbY, lx + lw, tbY + tbH};
+    m.btnUp = RECT{m.btnDown.left - 6 - 62, tbY, m.btnDown.left - 6, tbY + tbH};
+    m.list = RECT{lx, contentTop + 46, lx + lw, tbY - 10};
+
+    // ---- Right card ------------------------------------------------------
+    const int rx = m.rightCard.left + 18;
+    const int rw = rightW - 36;
+    const int rTop = contentTop;
+    m.rightTitle = RECT{rx, rTop + 12, rx + rw / 2, rTop + 35};
+    m.editorHint = RECT{rx, rTop + 38, rx + rw, rTop + 57};
+    m.typeLabel = RECT{rx, rTop + 64, rx + rw, rTop + 82};
+    m.btnType = RECT{rx, rTop + 84, rx + rw, rTop + 116};
+    const int baseY = rTop + 132;
+    m.lblParam = RECT{rx, baseY, rx + rw, baseY + 18};
+    const int pickW = 92;
+    const int fieldGap = 10;
+    int xw = (rw - 2 * fieldGap - pickW) / 2;
+    if (xw < 80) {
+        xw = 80;
+    }
+    m.lblX = RECT{rx, baseY, rx + xw, baseY + 18};
+    m.lblY = RECT{rx + xw + fieldGap, baseY, rx + xw + fieldGap + xw, baseY + 18};
+    const int fy = baseY + 20;
+    m.fX = RECT{rx, fy, rx + xw, fy + 32};
+    m.fY = RECT{rx + xw + fieldGap, fy, rx + xw + fieldGap + xw, fy + 32};
+    m.btnPick = RECT{rx + rw - pickW, fy, rx + rw, fy + 32};
+    m.fKey = RECT{rx, fy, rx + rw, fy + 32};
+    m.fText = m.fKey;
+    m.fDuration = RECT{rx, fy, rx + 150, fy + 32};
+    m.hint1 = RECT{rx, baseY + 60, rx + rw, baseY + 78};
+    m.hint2 = RECT{rx, baseY + 78, rx + rw, baseY + 96};
+    m.lblWait = RECT{rx, baseY + 100, rx + rw, baseY + 118};
+    m.fWait = RECT{rx, baseY + 120, rx + 150, baseY + 152};
+    m.chkEnabled = RECT{rx, baseY + 164, rx + 156, baseY + 188};
+    m.previewBox = RECT{rx, m.rightCard.bottom - 16 - 74, rx + rw, m.rightCard.bottom - 16};
+    m.previewTitle = RECT{rx + 12, m.previewBox.top + 9, rx + rw - 12, m.previewBox.top + 25};
+    m.previewText = RECT{rx + 12, m.previewBox.top + 27, rx + rw - 12, m.previewBox.bottom - 8};
+
+    // ---- Bottom card -----------------------------------------------------
+    const int bx = m.bottomCard.left + 18;
+    const int bTop = bottomTop;
+    m.lblLoopCount = RECT{bx, bTop + 12, bx + 100, bTop + 30};
+    m.fLoopCount = RECT{bx, bTop + 36, bx + 68, bTop + 68};
+    m.lblInfinite = RECT{bx + 74, bTop + 36, bx + 140, bTop + 68};
+    const int col2 = bx + 152;
+    m.lblLoopInterval = RECT{col2, bTop + 12, col2 + 150, bTop + 30};
+    m.fLoopInterval = RECT{col2, bTop + 36, col2 + 86, bTop + 68};
+    const int col3 = bx + 272;
+    m.lblStartDelay = RECT{col3, bTop + 12, col3 + 130, bTop + 30};
+    m.fStartDelay = RECT{col3, bTop + 36, col3 + 62, bTop + 68};
+    const int col4 = bx + 376;
+    m.chkMinimize = RECT{col4, bTop + 40, col4 + 172, bTop + 64};
+    m.btnRun = RECT{m.bottomCard.right - 18 - 168, bTop + 23, m.bottomCard.right - 18, bTop + 67};
+
+    m_ = m;
+
+    // ---- Move child windows ---------------------------------------------
+    auto moveWindowTo = [this](HWND child, const RECT& base) {
+        if (child == nullptr) {
+            return;
+        }
+        const RECT r = Px(base);
+        MoveWindow(child, r.left, r.top, std::max(1, static_cast<int>(r.right - r.left)),
+                   std::max(1, static_cast<int>(r.bottom - r.top)), TRUE);
+    };
+    auto placeEdit = [this](HWND edit, const RECT& frameBase) {
+        if (edit == nullptr) {
+            return;
+        }
+        const RECT f = Px(frameBase);
+        const int ix = S(10);
+        const int iy = S(5);
+        MoveWindow(edit, f.left + ix, f.top + iy, std::max(8, static_cast<int>(f.right - f.left) - 2 * ix),
+                   std::max(8, static_cast<int>(f.bottom - f.top) - 2 * iy), TRUE);
+    };
+
+    moveWindowTo(list_, m_.list);
+    moveWindowTo(btnAdd_, m_.btnAdd);
+    moveWindowTo(btnCopy_, m_.btnCopy);
+    moveWindowTo(btnDelete_, m_.btnDelete);
+    moveWindowTo(btnUp_, m_.btnUp);
+    moveWindowTo(btnDown_, m_.btnDown);
+    moveWindowTo(btnType_, m_.btnType);
+    moveWindowTo(btnPick_, m_.btnPick);
+    moveWindowTo(btnRun_, m_.btnRun);
+    moveWindowTo(chkEnabled_, m_.chkEnabled);
+    moveWindowTo(chkMinimize_, m_.chkMinimize);
+    placeEdit(editX_, m_.fX);
+    placeEdit(editY_, m_.fY);
+    placeEdit(editKey_, m_.fKey);
+    placeEdit(editText_, m_.fText);
+    placeEdit(editDuration_, m_.fDuration);
+    placeEdit(editWait_, m_.fWait);
+    placeEdit(editLoopCount_, m_.fLoopCount);
+    placeEdit(editLoopInterval_, m_.fLoopInterval);
+    placeEdit(editStartDelay_, m_.fStartDelay);
+
+    UpdateListColumns();
+    UpdateEditorVisibility();
+}
+
+void App::UpdateListColumns() {
+    if (list_ == nullptr) {
+        return;
+    }
+    const RECT lr = Px(m_.list);
+    const int total = std::max(100, static_cast<int>(lr.right - lr.left));
+    const int c0 = S(42);
+    const int c1 = S(100);
+    const int c3 = S(86);
+    const int c4 = S(68);
+    const int flex = std::max(S(110), total - c0 - c1 - c3 - c4);
+    const int widths[5] = {c0, c1, flex, c3, c4};
+    for (int i = 0; i < 5; ++i) {
+        ListView_SetColumnWidth(list_, i, widths[i]);
+    }
+}
+
+void App::UpdateEditorVisibility() {
+    const bool active = selectedIndex_ >= 0 && selectedIndex_ < static_cast<int>(config_.steps.size());
+    const StepType type = active ? config_.steps[static_cast<size_t>(selectedIndex_)].type : StepType::LeftClick;
+    const bool coords = active && StepUsesCoords(type);
+    const bool key = active && type == StepType::KeyPress;
+    const bool text = active && type == StepType::TextInput;
+    const bool delay = active && type == StepType::Delay;
+    const bool wait = active && !delay;
+
+    auto show = [](HWND child, bool visible) {
+        if (child != nullptr) {
+            ShowWindow(child, visible ? SW_SHOWNA : SW_HIDE);
+        }
+    };
+    show(editX_, coords);
+    show(editY_, coords);
+    show(btnPick_, coords);
+    show(editKey_, key);
+    show(editText_, text);
+    show(editDuration_, delay);
+    show(editWait_, wait);
+    show(chkEnabled_, active);
+}
+
+void App::UpdateControlStates() {
+    const bool idle = !running_ && !stopping_;
+    const int count = static_cast<int>(config_.steps.size());
+    const bool hasSelection = selectedIndex_ >= 0 && selectedIndex_ < count;
+    const StepType type = hasSelection ? config_.steps[static_cast<size_t>(selectedIndex_)].type : StepType::LeftClick;
+
+    auto enable = [](HWND child, bool enabled) {
+        if (child != nullptr) {
+            EnableWindow(child, enabled ? TRUE : FALSE);
+        }
+    };
+
+    enable(btnAdd_, idle);
+    enable(btnCopy_, idle && hasSelection);
+    enable(btnDelete_, idle && hasSelection);
+    enable(btnUp_, idle && hasSelection && selectedIndex_ > 0);
+    enable(btnDown_, idle && hasSelection && selectedIndex_ + 1 < count);
+    enable(list_, idle);
+    enable(btnType_, idle && hasSelection);
+
+    const bool editor = idle && hasSelection;
+    const bool coords = editor && StepUsesCoords(type);
+    enable(editX_, coords);
+    enable(editY_, coords);
+    enable(btnPick_, coords);
+    enable(editKey_, editor && type == StepType::KeyPress);
+    enable(editText_, editor && type == StepType::TextInput);
+    enable(editDuration_, editor && type == StepType::Delay);
+    enable(editWait_, editor && type != StepType::Delay);
+    enable(chkEnabled_, editor);
+
+    enable(editLoopCount_, idle);
+    enable(editLoopInterval_, idle);
+    enable(editStartDelay_, idle);
+    enable(chkMinimize_, idle);
+    enable(btnRun_, !stopping_);
+}
+
+bool App::IsEditControl(HWND hwnd) const {
+    if (hwnd == nullptr) {
+        return false;
+    }
+    const HWND edits[] = {editX_, editY_, editKey_, editText_, editDuration_, editWait_,
+                          editLoopCount_, editLoopInterval_, editStartDelay_};
+    for (HWND edit : edits) {
+        if (edit == hwnd) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// ===========================================================================
+// Child controls
+// ===========================================================================
+HWND App::CreateEditControl(int id, bool digitsOnly, int limit) {
+    DWORD style = WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL;
+    if (digitsOnly) {
+        style |= ES_NUMBER;
+    }
+    HWND edit = CreateWindowExW(0, L"EDIT", L"", style, 0, 0, 10, 10, hwnd_,
+                                reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), instance_, nullptr);
+    if (edit != nullptr) {
+        SendMessageW(edit, EM_SETLIMITTEXT, static_cast<WPARAM>(limit), 0);
+        SendMessageW(edit, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, MAKELPARAM(0, 0));
+    }
+    return edit;
+}
+
+void App::CreateChildControls() {
+    // ---- List view -------------------------------------------------------
+    {
+        const RECT lr = Px(m_.list);
+        list_ = CreateWindowExW(0, WC_LISTVIEWW, L"",
+                                WS_CHILD | WS_VISIBLE | WS_TABSTOP | LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS |
+                                    LVS_NOSORTHEADER,
+                                lr.left, lr.top, std::max(1, static_cast<int>(lr.right - lr.left)),
+                                std::max(1, static_cast<int>(lr.bottom - lr.top)), hwnd_,
+                                reinterpret_cast<HMENU>(static_cast<INT_PTR>(ID_LIST)), instance_, nullptr);
+        if (list_ != nullptr) {
+            ListView_SetExtendedListViewStyle(list_, LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER);
+            SetWindowTheme(list_, L"Explorer", nullptr);
+            const wchar_t* headers[] = {L"#", L"类型", L"参数", L"完成后等待", L"状态"};
+            for (int i = 0; i < 5; ++i) {
+                LVCOLUMNW column{};
+                column.mask = LVCF_TEXT | LVCF_WIDTH | LVCF_FMT;
+                column.fmt = LVCFMT_LEFT;
+                column.cx = S(80);
+                column.pszText = const_cast<wchar_t*>(headers[i]);
+                ListView_InsertColumn(list_, i, &column);
+            }
+            SetWindowSubclass(list_, ListSubclassProc, 1, reinterpret_cast<DWORD_PTR>(this));
+        }
+    }
+
+    auto makeButton = [this](int id, const wchar_t* text, const RECT& base, ui::ButtonKind kind, ui::ButtonIcon icon,
+                             HFONT font) -> HWND {
+        return ui::CreateButton(hwnd_, id, text, Px(base), kind, icon, font);
+    };
+
+    btnAdd_ = makeButton(ID_BTN_ADD, L"添加步骤", m_.btnAdd, ui::ButtonKind::Secondary, ui::ButtonIcon::Plus, gdiBold_);
+    btnCopy_ = makeButton(ID_BTN_COPY, L"复制", m_.btnCopy, ui::ButtonKind::Secondary, ui::ButtonIcon::None, gdiBold_);
+    btnDelete_ =
+        makeButton(ID_BTN_DELETE, L"删除", m_.btnDelete, ui::ButtonKind::Secondary, ui::ButtonIcon::None, gdiBold_);
+    btnUp_ = makeButton(ID_BTN_UP, L"上移", m_.btnUp, ui::ButtonKind::Secondary, ui::ButtonIcon::ArrowUp, gdiBold_);
+    btnDown_ =
+        makeButton(ID_BTN_DOWN, L"下移", m_.btnDown, ui::ButtonKind::Secondary, ui::ButtonIcon::ArrowDown, gdiBold_);
+    btnType_ = makeButton(ID_BTN_TYPE, L"未选择步骤", m_.btnType, ui::ButtonKind::Secondary, ui::ButtonIcon::ChevronDown,
+                          gdiBody_);
+
+    editX_ = CreateEditControl(ID_EDIT_X, false, 8);
+    editY_ = CreateEditControl(ID_EDIT_Y, false, 8);
+    btnPick_ =
+        makeButton(ID_BTN_PICK, L"拾取坐标", m_.btnPick, ui::ButtonKind::Secondary, ui::ButtonIcon::None, gdiBold_);
+    editKey_ = CreateEditControl(ID_EDIT_KEY, false, kMaxKeyLen);
+    editText_ = CreateEditControl(ID_EDIT_TEXT, false, kMaxTextLen);
+    editDuration_ = CreateEditControl(ID_EDIT_DURATION, true, 7);
+    editWait_ = CreateEditControl(ID_EDIT_WAIT, true, 7);
+    chkEnabled_ = ui::CreateCheck(hwnd_, ID_CHK_ENABLED, L"启用此步骤", Px(m_.chkEnabled), true, gdiBody_);
+
+    editLoopCount_ = CreateEditControl(ID_EDIT_LOOP_COUNT, true, 7);
+    editLoopInterval_ = CreateEditControl(ID_EDIT_LOOP_INTERVAL, true, 7);
+    editStartDelay_ = CreateEditControl(ID_EDIT_START_DELAY, true, 4);
+    chkMinimize_ =
+        ui::CreateCheck(hwnd_, ID_CHK_MINIMIZE, L"开始时最小化本窗口", Px(m_.chkMinimize), true, gdiBody_);
+    btnRun_ =
+        makeButton(ID_BTN_RUN, L"开始运行", m_.btnRun, ui::ButtonKind::Primary, ui::ButtonIcon::Play, gdiRun_);
+
+    auto placeEdit = [this](HWND edit, const RECT& frameBase) {
+        if (edit == nullptr) {
+            return;
+        }
+        const RECT f = Px(frameBase);
+        const int ix = S(10);
+        const int iy = S(5);
+        MoveWindow(edit, f.left + ix, f.top + iy, std::max(8, static_cast<int>(f.right - f.left) - 2 * ix),
+                   std::max(8, static_cast<int>(f.bottom - f.top) - 2 * iy), FALSE);
+    };
+    placeEdit(editX_, m_.fX);
+    placeEdit(editY_, m_.fY);
+    placeEdit(editKey_, m_.fKey);
+    placeEdit(editText_, m_.fText);
+    placeEdit(editDuration_, m_.fDuration);
+    placeEdit(editWait_, m_.fWait);
+    placeEdit(editLoopCount_, m_.fLoopCount);
+    placeEdit(editLoopInterval_, m_.fLoopInterval);
+    placeEdit(editStartDelay_, m_.fStartDelay);
+}
+
+// ===========================================================================
+// Config & editor
+// ===========================================================================
+void App::LoadConfig() {
+    configPath_ = DefaultConfigPath();
+    AppConfig loaded;
+    std::wstring error;
+    if (LoadConfigFile(configPath_, loaded, &error)) {
+        config_ = std::move(loaded);
+    } else {
+        config_ = MakeDefaultConfig();
+        if (error != L"尚未创建配置文件") {
+            configWarning_ = error;
+        }
+    }
+    if (config_.steps.size() > static_cast<size_t>(kMaxSteps)) {
+        config_.steps.resize(kMaxSteps);
+    }
+}
+
+void App::ApplyLoadedConfigToUi() {
+    suppressEditor_ = true;
+    SetWindowTextW(editLoopCount_, std::to_wstring(config_.loopCount).c_str());
+    SetWindowTextW(editLoopInterval_, std::to_wstring(config_.loopIntervalMs).c_str());
+    SetWindowTextW(editStartDelay_, std::to_wstring(config_.startDelaySec).c_str());
+    ui::SetCheck(chkMinimize_, config_.minimizeOnStart);
+    suppressEditor_ = false;
+
+    selectedIndex_ = config_.steps.empty() ? -1 : 0;
+    RebuildList();
+    LoadEditorFromStep();
+}
+
+void App::CollectConfig(AppConfig& cfg) const {
+    cfg = config_;
+    cfg.loopCount = GetEditIntClamped(editLoopCount_, 0, kMaxRounds);
+    cfg.loopIntervalMs = GetEditIntClamped(editLoopInterval_, 0, kMaxWaitMs);
+    cfg.startDelaySec = GetEditIntClamped(editStartDelay_, 0, kMaxStartDelaySec);
+    cfg.minimizeOnStart = ui::GetCheck(chkMinimize_);
+    cfg.steps = config_.steps;
+}
+
+void App::SaveConfig(bool showError) {
+    if (configPath_.empty()) {
+        return;
+    }
+    AppConfig cfg;
+    CollectConfig(cfg);
+    std::wstring error;
+    if (!SaveConfigFile(configPath_, cfg, &error)) {
+        if (showError && !running_ && !stopping_) {
+            SetTransientStatus(L"自动保存失败：" + error, StatusKind::Error, 3500);
+        }
+    }
+}
+
+void App::ScheduleSave() {
+    if (hwnd_ != nullptr) {
+        SetTimer(hwnd_, TIMER_SAVE, 600, nullptr);
+    }
+}
+
+void App::LoadEditorFromStep() {
+    suppressEditor_ = true;
+    const bool active = selectedIndex_ >= 0 && selectedIndex_ < static_cast<int>(config_.steps.size());
+    if (!active) {
+        SetWindowTextW(editX_, L"");
+        SetWindowTextW(editY_, L"");
+        SetWindowTextW(editKey_, L"");
+        SetWindowTextW(editText_, L"");
+        SetWindowTextW(editDuration_, L"");
+        SetWindowTextW(editWait_, L"");
+        ui::SetCheck(chkEnabled_, false);
+        SetWindowTextW(btnType_, L"未选择步骤");
+    } else {
+        const Step& step = config_.steps[static_cast<size_t>(selectedIndex_)];
+        SetWindowTextW(editX_, std::to_wstring(step.x).c_str());
+        SetWindowTextW(editY_, std::to_wstring(step.y).c_str());
+        SetWindowTextW(editKey_, step.key.c_str());
+        SetWindowTextW(editText_, step.text.c_str());
+        SetWindowTextW(editDuration_, std::to_wstring(step.durationMs).c_str());
+        SetWindowTextW(editWait_, std::to_wstring(step.waitAfterMs).c_str());
+        ui::SetCheck(chkEnabled_, step.enabled);
+        SetWindowTextW(btnType_, StepTypeName(step.type));
+    }
+    suppressEditor_ = false;
+
+    UpdateEditorVisibility();
+    UpdateControlStates();
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+void App::OnEditorChanged() {
+    if (suppressEditor_ || running_ || stopping_) {
+        return;
+    }
+    if (selectedIndex_ < 0 || selectedIndex_ >= static_cast<int>(config_.steps.size())) {
+        return;
+    }
+    Step& step = config_.steps[static_cast<size_t>(selectedIndex_)];
+    if (StepUsesCoords(step.type)) {
+        step.x = GetEditIntClamped(editX_, -kMaxCoordAbs, kMaxCoordAbs);
+        step.y = GetEditIntClamped(editY_, -kMaxCoordAbs, kMaxCoordAbs);
+    }
+    if (step.type == StepType::Delay) {
+        step.durationMs = GetEditIntClamped(editDuration_, 0, kMaxWaitMs);
+    } else {
+        step.waitAfterMs = GetEditIntClamped(editWait_, 0, kMaxWaitMs);
+    }
+    if (step.type == StepType::KeyPress) {
+        std::wstring key = TrimWhitespace(GetEditText(editKey_));
+        if (key.size() > static_cast<size_t>(kMaxKeyLen)) {
+            key.resize(kMaxKeyLen);
+        }
+        step.key = std::move(key);
+    }
+    if (step.type == StepType::TextInput) {
+        std::wstring text = GetEditText(editText_);
+        if (text.size() > static_cast<size_t>(kMaxTextLen)) {
+            text.resize(kMaxTextLen);
+        }
+        step.text = std::move(text);
+    }
+    step.enabled = ui::GetCheck(chkEnabled_);
+
+    RefreshListRow(selectedIndex_);
+    RECT right = Px(m_.rightCard);
+    InvalidateRect(hwnd_, &right, FALSE);
+    ScheduleSave();
+}
+
+void App::OnSettingsChanged() {
+    if (suppressEditor_ || running_ || stopping_) {
+        return;
+    }
+    config_.loopCount = GetEditIntClamped(editLoopCount_, 0, kMaxRounds);
+    config_.loopIntervalMs = GetEditIntClamped(editLoopInterval_, 0, kMaxWaitMs);
+    config_.startDelaySec = GetEditIntClamped(editStartDelay_, 0, kMaxStartDelaySec);
+    ScheduleSave();
+}
+
+void App::NormalizeField(HWND edit, int lo, int hi) {
+    if (edit == nullptr) {
+        return;
+    }
+    const int value = GetEditIntClamped(edit, lo, hi);
+    const std::wstring canonical = std::to_wstring(value);
+    if (GetEditText(edit) != canonical) {
+        const bool previous = suppressEditor_;
+        suppressEditor_ = true;
+        SetWindowTextW(edit, canonical.c_str());
+        suppressEditor_ = previous;
+    }
+}
+
+void App::OnTypeButton() {
+    if (running_ || stopping_ || selectedIndex_ < 0 || selectedIndex_ >= static_cast<int>(config_.steps.size())) {
+        return;
+    }
+    HMENU menu = CreatePopupMenu();
+    if (menu == nullptr) {
+        return;
+    }
+    const StepType currentType = config_.steps[static_cast<size_t>(selectedIndex_)].type;
+    struct Item {
+        StepType type;
+        const wchar_t* label;
+    };
+    const Item items[kStepTypeCount] = {
+        {StepType::LeftClick, L"左键单击\t单击鼠标左键一次"},
+        {StepType::DoubleClick, L"左键双击\t快速连续单击左键两次"},
+        {StepType::RightClick, L"右键单击\t单击鼠标右键一次"},
+        {StepType::Move, L"移动鼠标\t只移动指针，不点击"},
+        {StepType::KeyPress, L"键盘按键\t按下单键或组合键"},
+        {StepType::TextInput, L"输入文本\t逐字符输入文字，支持中文"},
+        {StepType::Delay, L"延时\t暂停指定的毫秒数"},
+    };
+    for (int i = 0; i < kStepTypeCount; ++i) {
+        const UINT flags = MF_STRING | (items[i].type == currentType ? MF_CHECKED : 0);
+        AppendMenuW(menu, flags, static_cast<UINT_PTR>(i + 1), items[i].label);
+    }
+    RECT br = Px(m_.btnType);
+    MapWindowPoints(hwnd_, nullptr, reinterpret_cast<POINT*>(&br), 2);
+    SetForegroundWindow(hwnd_);
+    const int command = static_cast<int>(TrackPopupMenuEx(
+        menu, TPM_LEFTALIGN | TPM_TOPALIGN | TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON, br.left, br.bottom + S(2),
+        hwnd_, nullptr));
+    PostMessageW(hwnd_, WM_NULL, 0, 0);
+    DestroyMenu(menu);
+    if (command >= 1 && command <= kStepTypeCount) {
+        const StepType chosen = static_cast<StepType>(command - 1);
+        if (chosen != currentType) {
+            OnTypePicked(chosen);
+        }
+    }
+}
+
+void App::OnTypePicked(StepType type) {
+    if (running_ || stopping_ || selectedIndex_ < 0 || selectedIndex_ >= static_cast<int>(config_.steps.size())) {
+        return;
+    }
+    Step& step = config_.steps[static_cast<size_t>(selectedIndex_)];
+    if (step.type == type) {
+        return;
+    }
+    CancelTransientState();
+    step.type = type;
+    if (type == StepType::KeyPress && TrimWhitespace(step.key).empty()) {
+        step.key = L"Enter";
+    }
+    if (type == StepType::Delay && step.durationMs <= 0) {
+        step.durationMs = 500;
+    }
+    if (StepUsesCoords(type)) {
+        step.x = ClampInt(step.x, -kMaxCoordAbs, kMaxCoordAbs);
+        step.y = ClampInt(step.y, -kMaxCoordAbs, kMaxCoordAbs);
+    }
+    LoadEditorFromStep();
+    RefreshListRow(selectedIndex_);
+    UpdateIdleStatus(false);
+    InvalidateRect(hwnd_, nullptr, FALSE);
+    ScheduleSave();
+}
+
+// ===========================================================================
+// List view
+// ===========================================================================
+std::wstring App::CountLabelText() const {
+    const int total = static_cast<int>(config_.steps.size());
+    if (total == 0) {
+        return L"暂无步骤";
+    }
+    int enabled = 0;
+    for (const Step& step : config_.steps) {
+        if (step.enabled) {
+            ++enabled;
+        }
+    }
+    return L"共 " + std::to_wstring(total) + L" 步 · 启用 " + std::to_wstring(enabled);
+}
+
+void App::RefreshListRow(int index) {
+    if (list_ == nullptr || index < 0 || index >= static_cast<int>(config_.steps.size()) ||
+        index >= ListView_GetItemCount(list_)) {
+        return;
+    }
+    const Step& step = config_.steps[static_cast<size_t>(index)];
+    std::wstring typeName = StepTypeName(step.type);
+    std::wstring parameter = FormatStepParameter(step);
+    std::wstring wait = FormatStepWait(step);
+    std::wstring state = step.enabled ? L"启用" : L"停用";
+    ListView_SetItemText(list_, index, 1, typeName.data());
+    ListView_SetItemText(list_, index, 2, parameter.data());
+    ListView_SetItemText(list_, index, 3, wait.data());
+    ListView_SetItemText(list_, index, 4, state.data());
+}
+
+void App::RebuildList() {
+    if (list_ == nullptr) {
+        return;
+    }
+    updatingList_ = true;
+    SendMessageW(list_, WM_SETREDRAW, FALSE, 0);
+    ListView_DeleteAllItems(list_);
+    const int count = static_cast<int>(config_.steps.size());
+    for (int i = 0; i < count; ++i) {
+        const Step& step = config_.steps[static_cast<size_t>(i)];
+        std::wstring number = std::to_wstring(i + 1);
+        LVITEMW item{};
+        item.mask = LVIF_TEXT;
+        item.iItem = i;
+        item.iSubItem = 0;
+        item.pszText = number.data();
+        const int row = ListView_InsertItem(list_, &item);
+        if (row < 0) {
+            continue;
+        }
+        std::wstring typeName = StepTypeName(step.type);
+        std::wstring parameter = FormatStepParameter(step);
+        std::wstring wait = FormatStepWait(step);
+        std::wstring state = step.enabled ? L"启用" : L"停用";
+        ListView_SetItemText(list_, row, 1, typeName.data());
+        ListView_SetItemText(list_, row, 2, parameter.data());
+        ListView_SetItemText(list_, row, 3, wait.data());
+        ListView_SetItemText(list_, row, 4, state.data());
+    }
+    if (selectedIndex_ >= 0 && selectedIndex_ < count) {
+        ListView_SetItemState(list_, selectedIndex_, LVIS_SELECTED | LVIS_FOCUSED,
+                              LVIS_SELECTED | LVIS_FOCUSED);
+        ListView_EnsureVisible(list_, selectedIndex_, FALSE);
+    }
+    SendMessageW(list_, WM_SETREDRAW, TRUE, 0);
+    updatingList_ = false;
+    InvalidateRect(list_, nullptr, FALSE);
+}
+
+void App::OnListSelectionChanged() {
+    if (updatingList_ || running_ || stopping_ || list_ == nullptr) {
+        return;
+    }
+    int newSelection = -1;
+    const int count = ListView_GetItemCount(list_);
+    for (int i = 0; i < count; ++i) {
+        if ((ListView_GetItemState(list_, i, LVIS_SELECTED) & LVIS_SELECTED) != 0) {
+            newSelection = i;
+            break;
+        }
+    }
+    if (newSelection == selectedIndex_) {
+        return;
+    }
+    CancelTransientState();
+    selectedIndex_ = newSelection;
+    LoadEditorFromStep();
+    UpdateIdleStatus(false);
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+// ===========================================================================
+// Step actions
+// ===========================================================================
+void App::FinishStructuralChange() {
+    CancelTransientState();
+    RebuildList();
+    LoadEditorFromStep();
+    UpdateControlStates();
+    UpdateIdleStatus(false);
+    ScheduleSave();
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+void App::OnAddStep() {
+    if (running_ || stopping_) {
+        return;
+    }
+    if (static_cast<int>(config_.steps.size()) >= kMaxSteps) {
+        SetTransientStatus(L"最多支持 " + std::to_wstring(kMaxSteps) + L" 个步骤", StatusKind::Warning, 2200);
+        return;
+    }
+    Step step;
+    step.type = StepType::LeftClick;
+    POINT cursor{};
+    GetCursorPos(&cursor);
+    step.x = ClampInt(cursor.x, -kMaxCoordAbs, kMaxCoordAbs);
+    step.y = ClampInt(cursor.y, -kMaxCoordAbs, kMaxCoordAbs);
+    step.durationMs = 500;
+    step.waitAfterMs = 200;
+    step.enabled = true;
+    const int insertAt = (selectedIndex_ >= 0 && selectedIndex_ < static_cast<int>(config_.steps.size()))
+                             ? selectedIndex_ + 1
+                             : static_cast<int>(config_.steps.size());
+    config_.steps.insert(config_.steps.begin() + insertAt, step);
+    selectedIndex_ = insertAt;
+    FinishStructuralChange();
+}
+
+void App::OnCopyStep() {
+    if (running_ || stopping_ || selectedIndex_ < 0 || selectedIndex_ >= static_cast<int>(config_.steps.size())) {
+        return;
+    }
+    if (static_cast<int>(config_.steps.size()) >= kMaxSteps) {
+        SetTransientStatus(L"最多支持 " + std::to_wstring(kMaxSteps) + L" 个步骤", StatusKind::Warning, 2200);
+        return;
+    }
+    const Step copied = config_.steps[static_cast<size_t>(selectedIndex_)];
+    const int insertAt = selectedIndex_ + 1;
+    config_.steps.insert(config_.steps.begin() + insertAt, copied);
+    selectedIndex_ = insertAt;
+    FinishStructuralChange();
+}
+
+void App::OnDeleteStep() {
+    if (running_ || stopping_ || selectedIndex_ < 0 || selectedIndex_ >= static_cast<int>(config_.steps.size())) {
+        return;
+    }
+    config_.steps.erase(config_.steps.begin() + selectedIndex_);
+    if (config_.steps.empty()) {
+        selectedIndex_ = -1;
+    } else if (selectedIndex_ >= static_cast<int>(config_.steps.size())) {
+        selectedIndex_ = static_cast<int>(config_.steps.size()) - 1;
+    }
+    FinishStructuralChange();
+}
+
+void App::OnMoveStep(int delta) {
+    if (running_ || stopping_ || selectedIndex_ < 0 || selectedIndex_ >= static_cast<int>(config_.steps.size())) {
+        return;
+    }
+    const int target = selectedIndex_ + delta;
+    if (target < 0 || target >= static_cast<int>(config_.steps.size())) {
+        return;
+    }
+    std::swap(config_.steps[static_cast<size_t>(selectedIndex_)], config_.steps[static_cast<size_t>(target)]);
+    selectedIndex_ = target;
+    FinishStructuralChange();
+}
+
+void App::OnEnabledToggled() {
+    if (suppressEditor_ || running_ || stopping_ || selectedIndex_ < 0 ||
+        selectedIndex_ >= static_cast<int>(config_.steps.size())) {
+        return;
+    }
+    config_.steps[static_cast<size_t>(selectedIndex_)].enabled = ui::GetCheck(chkEnabled_);
+    CancelTransientState();
+    RefreshListRow(selectedIndex_);
+    UpdateIdleStatus(false);
+    InvalidateRect(hwnd_, nullptr, FALSE);
+    ScheduleSave();
+}
+
+void App::OnMinimizeToggled() {
+    if (suppressEditor_ || running_ || stopping_) {
+        return;
+    }
+    config_.minimizeOnStart = ui::GetCheck(chkMinimize_);
+    ScheduleSave();
+}
+
+// ===========================================================================
+// Coordinate picking & status
+// ===========================================================================
+void App::SetStatus(const std::wstring& text, StatusKind kind) {
+    if (statusText_ == text && statusKind_ == kind) {
+        return;
+    }
+    statusText_ = text;
+    statusKind_ = kind;
+    if (hwnd_ != nullptr) {
+        RECT header = Px(m_.header);
+        if (header.right > header.left) {
+            InvalidateRect(hwnd_, &header, FALSE);
+        } else {
+            InvalidateRect(hwnd_, nullptr, FALSE);
+        }
+    }
+}
+
+void App::CancelTransientState() {
+    if (picking_) {
+        KillTimer(hwnd_, TIMER_PICK);
+        picking_ = false;
+    }
+    if (transientActive_) {
+        KillTimer(hwnd_, TIMER_TRANSIENT);
+        transientActive_ = false;
+    }
+}
+
+void App::UpdateIdleStatus(bool cancelTransient) {
+    if (cancelTransient) {
+        CancelTransientState();
+    }
+    if (running_ || stopping_ || transientActive_ || picking_) {
+        return;
+    }
+    const int total = static_cast<int>(config_.steps.size());
+    int enabled = 0;
+    for (const Step& step : config_.steps) {
+        if (step.enabled) {
+            ++enabled;
+        }
+    }
+    if (total == 0) {
+        SetStatus(L"就绪 · 还没有步骤", StatusKind::Neutral);
+    } else if (enabled == 0) {
+        SetStatus(L"就绪 · 还没有启用的步骤", StatusKind::Neutral);
+    } else {
+        SetStatus(L"就绪 · 已启用 " + std::to_wstring(enabled) + L" / " + std::to_wstring(total) + L" 个步骤",
+                  StatusKind::Idle);
+    }
+}
+
+void App::SetTransientStatus(const std::wstring& text, StatusKind kind, UINT ms) {
+    if (running_ || stopping_) {
+        return;
+    }
+    transientActive_ = true;
+    KillTimer(hwnd_, TIMER_TRANSIENT);
+    SetStatus(text, kind);
+    SetTimer(hwnd_, TIMER_TRANSIENT, ms, nullptr);
+}
+
+void App::OnTransientTimer() {
+    KillTimer(hwnd_, TIMER_TRANSIENT);
+    transientActive_ = false;
+    if (!running_ && !stopping_ && !picking_) {
+        UpdateIdleStatus(false);
+    }
+}
+
+void App::OnPickButton() {
+    if (running_ || stopping_ || selectedIndex_ < 0 || selectedIndex_ >= static_cast<int>(config_.steps.size())) {
+        return;
+    }
+    if (!StepUsesCoords(config_.steps[static_cast<size_t>(selectedIndex_)].type)) {
+        return;
+    }
+    if (picking_) {
+        // Clicking the button again cancels the countdown.
+        CancelTransientState();
+        UpdateIdleStatus(false);
+        return;
+    }
+    StartPickCountdown();
+}
+
+void App::StartPickCountdown() {
+    if (running_ || stopping_ || selectedIndex_ < 0 || selectedIndex_ >= static_cast<int>(config_.steps.size())) {
+        return;
+    }
+    if (!StepUsesCoords(config_.steps[static_cast<size_t>(selectedIndex_)].type)) {
+        return;
+    }
+    CancelTransientState();
+    transientActive_ = true; // Return to the idle message after the capture message expires.
+    picking_ = true;
+    pickRemaining_ = 3;
+    SetStatus(L"取点倒计时 3 秒 · 请将鼠标移到目标位置", StatusKind::Warning);
+    SetTimer(hwnd_, TIMER_PICK, 1000, nullptr);
+}
+
+void App::OnPickTimer() {
+    if (!picking_) {
+        return;
+    }
+    --pickRemaining_;
+    if (pickRemaining_ > 0) {
+        SetStatus(L"取点倒计时 " + std::to_wstring(pickRemaining_) + L" 秒 · 请将鼠标移到目标位置",
+                  StatusKind::Warning);
+        return;
+    }
+    KillTimer(hwnd_, TIMER_PICK);
+    picking_ = false;
+    CaptureCursorToSelectedStep();
+}
+
+void App::OnHotkeyPick() {
+    if (running_ || stopping_) {
+        return;
+    }
+    if (selectedIndex_ < 0 || selectedIndex_ >= static_cast<int>(config_.steps.size()) ||
+        !StepUsesCoords(config_.steps[static_cast<size_t>(selectedIndex_)].type)) {
+        SetTransientStatus(L"请先选中一个点击或移动步骤，再按 F7 拾取坐标", StatusKind::Warning, 2400);
+        return;
+    }
+    if (picking_) {
+        KillTimer(hwnd_, TIMER_PICK);
+        picking_ = false;
+    }
+    CaptureCursorToSelectedStep();
+}
+
+void App::CaptureCursorToSelectedStep() {
+    if (selectedIndex_ < 0 || selectedIndex_ >= static_cast<int>(config_.steps.size())) {
+        return;
+    }
+    Step& step = config_.steps[static_cast<size_t>(selectedIndex_)];
+    if (!StepUsesCoords(step.type)) {
+        return;
+    }
+    POINT cursor{};
+    GetCursorPos(&cursor);
+    step.x = ClampInt(cursor.x, -kMaxCoordAbs, kMaxCoordAbs);
+    step.y = ClampInt(cursor.y, -kMaxCoordAbs, kMaxCoordAbs);
+
+    const bool previous = suppressEditor_;
+    suppressEditor_ = true;
+    SetWindowTextW(editX_, std::to_wstring(step.x).c_str());
+    SetWindowTextW(editY_, std::to_wstring(step.y).c_str());
+    suppressEditor_ = previous;
+
+    RefreshListRow(selectedIndex_);
+    ScheduleSave();
+    SetTransientStatus(L"已拾取坐标 (" + std::to_wstring(step.x) + L", " + std::to_wstring(step.y) + L")",
+                       StatusKind::Success, 1800);
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+// ===========================================================================
+// Hotkeys
+// ===========================================================================
+void App::RegisterHotkeys() {
+    hkF6_ = RegisterHotKey(hwnd_, HOTKEY_F6, MOD_NOREPEAT, VK_F6) != FALSE;
+    hkF7_ = RegisterHotKey(hwnd_, HOTKEY_F7, MOD_NOREPEAT, VK_F7) != FALSE;
+    hkF8_ = RegisterHotKey(hwnd_, HOTKEY_F8, MOD_NOREPEAT, VK_F8) != FALSE;
+
+    struct Entry {
+        bool registered;
+        const wchar_t* label;
+    };
+    const Entry entries[] = {
+        {hkF6_, L"F6 开始 / 停止"},
+        {hkF7_, L"F7 拾取坐标"},
+        {hkF8_, L"F8 立即停止"},
+    };
+    hotkeyHint_.clear();
+    bool anyMissing = false;
+    for (const Entry& entry : entries) {
+        if (!entry.registered) {
+            anyMissing = true;
+            continue;
+        }
+        if (!hotkeyHint_.empty()) {
+            hotkeyHint_ += L"   ·   ";
+        }
+        hotkeyHint_ += entry.label;
+    }
+    if (hotkeyHint_.empty()) {
+        hotkeyHint_ = L"全局热键不可用，请使用界面按钮";
+    } else if (anyMissing) {
+        hotkeyHint_ += L"（部分热键被占用）";
+    }
+}
+
+void App::UnregisterHotkeys() {
+    if (hkF6_) {
+        UnregisterHotKey(hwnd_, HOTKEY_F6);
+    }
+    if (hkF7_) {
+        UnregisterHotKey(hwnd_, HOTKEY_F7);
+    }
+    if (hkF8_) {
+        UnregisterHotKey(hwnd_, HOTKEY_F8);
+    }
+    hkF6_ = hkF7_ = hkF8_ = false;
+}
+
+// ===========================================================================
+// Run control
+// ===========================================================================
+void App::OnRunButton() {
+    if (running_) {
+        RequestStop();
+    } else {
+        StartRun();
+    }
+}
+
+void App::StartRun() {
+    if (running_ || stopping_) {
+        return;
+    }
+    CancelTransientState();
+
+    config_.loopCount = GetEditIntClamped(editLoopCount_, 0, kMaxRounds);
+    config_.loopIntervalMs = GetEditIntClamped(editLoopInterval_, 0, kMaxWaitMs);
+    config_.startDelaySec = GetEditIntClamped(editStartDelay_, 0, kMaxStartDelaySec);
+    suppressEditor_ = true;
+    SetWindowTextW(editLoopCount_, std::to_wstring(config_.loopCount).c_str());
+    SetWindowTextW(editLoopInterval_, std::to_wstring(config_.loopIntervalMs).c_str());
+    SetWindowTextW(editStartDelay_, std::to_wstring(config_.startDelaySec).c_str());
+    suppressEditor_ = false;
+
+    std::wstring error;
+    if (!ValidateSequence(config_.steps, &error)) {
+        SetStatus(L"无法开始运行，请检查步骤设置", StatusKind::Error);
+        MessageBeep(MB_ICONWARNING);
+        MessageBoxW(hwnd_, error.c_str(), L"无法开始运行", MB_OK | MB_ICONWARNING);
+        UpdateIdleStatus(true);
+        return;
+    }
+
+    snapshot_.clear();
+    snapshot_.reserve(config_.steps.size());
+    for (size_t i = 0; i < config_.steps.size(); ++i) {
+        if (config_.steps[i].enabled) {
+            snapshot_.push_back(StepSnapshot{config_.steps[i], static_cast<int>(i)});
+        }
+    }
+    activeSettings_.loopCount = config_.loopCount;
+    activeSettings_.loopIntervalMs = config_.loopIntervalMs;
+    activeSettings_.startDelayMs = config_.startDelaySec * 1000;
+
+    stopEvent_ = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    if (stopEvent_ == nullptr) {
+        SetStatus(L"无法启动运行（系统资源不足）", StatusKind::Error);
+        MessageBoxW(hwnd_, L"系统资源不足，无法创建运行控制事件。", L"无法开始运行", MB_OK | MB_ICONERROR);
+        UpdateIdleStatus(true);
+        return;
+    }
+
+    runError_.clear();
+    running_ = true;
+    stopping_ = false;
+    minimizedByRun_ = false;
+    countdownActive_ = false;
+
+    ui::SetButtonKind(btnRun_, ui::ButtonKind::Danger, ui::ButtonIcon::Stop);
+    SetWindowTextW(btnRun_, L"停止运行");
+    UpdateControlStates();
+    ScheduleSave();
+
+    if (config_.minimizeOnStart) {
+        minimizedByRun_ = true;
+        ShowWindow(hwnd_, SW_MINIMIZE);
+    }
+
+    if (activeSettings_.startDelayMs > 0) {
+        countdownActive_ = true;
+        countdownStart_ = GetTickCount64();
+        countdownTotalMs_ = activeSettings_.startDelayMs;
+        OnCountdownTimer();
+        SetTimer(hwnd_, TIMER_COUNTDOWN, 100, nullptr);
+    } else {
+        SetStatus(L"正在运行…", StatusKind::Running);
+    }
+
+    worker_ = std::thread([this]() {
+        std::wstring localError;
+        ExecResult result = ExecResult::Failed;
+        try {
+            result = RunSequence(
+                snapshot_, activeSettings_, stopEvent_,
+                [this](const ProgressInfo& info) {
+                    const int packed = (info.originalIndex & 0xFFFF) | ((info.execIndex & 0xFF) << 16) |
+                                       ((info.execCount & 0xFF) << 24);
+                    PostMessageW(hwnd_, WM_APP_PROGRESS, static_cast<WPARAM>(info.round),
+                                 static_cast<LPARAM>(packed));
+                },
+                &localError);
+        } catch (...) {
+            localError = L"运行时发生未预期的错误";
+            result = ExecResult::Failed;
+        }
+        if (result == ExecResult::Failed) {
+            runError_ = localError;
+        }
+        PostMessageW(hwnd_, WM_APP_DONE, static_cast<WPARAM>(result), 0);
+    });
+}
+
+void App::RequestStop() {
+    if (!running_ || stopping_) {
+        return;
+    }
+    stopping_ = true;
+    if (stopEvent_ != nullptr) {
+        SetEvent(stopEvent_);
+    }
+    SetStatus(L"正在停止…", StatusKind::Warning);
+    UpdateControlStates();
+}
+
+void App::OnCountdownTimer() {
+    if (!running_ || !countdownActive_) {
+        return;
+    }
+    const ULONGLONG elapsed = GetTickCount64() - countdownStart_;
+    const long long remaining = static_cast<long long>(countdownTotalMs_) - static_cast<long long>(elapsed);
+    if (remaining > 0) {
+        wchar_t buffer[96]{};
+        swprintf_s(buffer, L"启动倒计时 · %.1f 秒后开始运行", static_cast<double>(remaining) / 1000.0);
+        SetStatus(buffer, StatusKind::Running);
+    } else {
+        SetStatus(L"正在运行…", StatusKind::Running);
+    }
+}
+
+void App::OnProgressMessage(int round, int packed) {
+    if (!running_ || stopping_) {
+        return;
+    }
+    if (countdownActive_) {
+        KillTimer(hwnd_, TIMER_COUNTDOWN);
+        countdownActive_ = false;
+    }
+    const int originalIndex = packed & 0xFFFF;
+    const int execIndex = (packed >> 16) & 0xFF;
+    const int execCount = (packed >> 24) & 0xFF;
+    const wchar_t* typeName = (originalIndex >= 0 && originalIndex < static_cast<int>(config_.steps.size()))
+                                  ? StepTypeName(config_.steps[static_cast<size_t>(originalIndex)].type)
+                                  : L"步骤";
+    wchar_t buffer[256]{};
+    if (activeSettings_.loopCount > 0) {
+        swprintf_s(buffer, L"第 %d/%d 轮 · 步骤 %d/%d：%s", round, activeSettings_.loopCount, execIndex + 1, execCount,
+                  typeName);
+    } else {
+        swprintf_s(buffer, L"第 %d 轮 · 步骤 %d/%d：%s", round, execIndex + 1, execCount, typeName);
+    }
+    SetStatus(buffer, StatusKind::Running);
+}
+
+void App::OnRunDone(ExecResult result) {
+    KillTimer(hwnd_, TIMER_COUNTDOWN);
+    countdownActive_ = false;
+    if (worker_.joinable()) {
+        worker_.join();
+    }
+    if (stopEvent_ != nullptr) {
+        CloseHandle(stopEvent_);
+        stopEvent_ = nullptr;
+    }
+    running_ = false;
+    stopping_ = false;
+
+    const int totalLoops = activeSettings_.loopCount;
+    const bool wasMinimized = minimizedByRun_;
+    minimizedByRun_ = false;
+
+    ui::SetButtonKind(btnRun_, ui::ButtonKind::Primary, ui::ButtonIcon::Play);
+    SetWindowTextW(btnRun_, L"开始运行");
+    UpdateControlStates();
+
+    if (wasMinimized) {
+        if (IsIconic(hwnd_)) {
+            ShowWindow(hwnd_, SW_RESTORE);
+        }
+        SetForegroundWindow(hwnd_);
+    }
+
+    switch (result) {
+        case ExecResult::Completed:
+            SetStatus(L"运行完成 · 共 " + std::to_wstring(totalLoops) + L" 轮", StatusKind::Success);
+            break;
+        case ExecResult::Stopped:
+            SetStatus(L"已停止运行", StatusKind::Neutral);
+            break;
+        case ExecResult::Failed:
+        default:
+            SetStatus(L"运行出错，已停止", StatusKind::Error);
+            MessageBoxW(hwnd_, runError_.empty() ? L"执行过程中发生未知错误。" : runError_.c_str(), L"运行出错",
+                        MB_OK | MB_ICONERROR);
+            break;
+    }
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+// ===========================================================================
+// Painting
+// ===========================================================================
+void App::Paint() {
+    PAINTSTRUCT ps{};
+    HDC hdc = BeginPaint(hwnd_, &ps);
+    if (hdc == nullptr) {
+        return;
+    }
+    RECT client{};
+    GetClientRect(hwnd_, &client);
+    const int width = client.right - client.left;
+    const int height = client.bottom - client.top;
+    if (width <= 0 || height <= 0) {
+        EndPaint(hwnd_, &ps);
+        return;
+    }
+
+    Gdiplus::Bitmap buffer(width, height, PixelFormat32bppPARGB);
+    if (buffer.GetLastStatus() != Gdiplus::Ok) {
+        FillRect(hdc, &client, brushWhite_);
+        EndPaint(hwnd_, &ps);
+        return;
+    }
+
+    {
+        Gdiplus::Graphics g(&buffer);
+        g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+        g.SetTextRenderingHint(Gdiplus::TextRenderingHintClearTypeGridFit);
+        g.Clear(kColorBg);
+        PaintHeader(g, width);
+        PaintCards(g);
+        PaintFieldFrames(g);
+        PaintPreview(g);
+    }
+
+    {
+        Gdiplus::Graphics screen(hdc);
+        screen.DrawImage(&buffer, 0, 0);
+    }
+    EndPaint(hwnd_, &ps);
+}
+
+void App::PaintHeader(Gdiplus::Graphics& g, int width) {
+    // Logo tile with a mouse cursor glyph.
+    const float lx = static_cast<float>(S(22));
+    const float ly = static_cast<float>(S(16));
+    const float ls = static_cast<float>(S(30));
+    {
+        Gdiplus::GraphicsPath shadow;
+        AddRoundPath(shadow, lx, ly + Sf(2.0f), ls, ls, Sf(8.0f));
+        Gdiplus::SolidBrush shadowBrush(Gdiplus::Color(34, 37, 99, 235));
+        g.FillPath(&shadowBrush, &shadow);
+
+        Gdiplus::LinearGradientBrush gradient(Gdiplus::PointF(lx, ly), Gdiplus::PointF(lx + ls, ly + ls),
+                                              Gdiplus::Color(0x3B, 0x82, 0xF6), Gdiplus::Color(0x1D, 0x4E, 0xD8));
+        Gdiplus::GraphicsPath tile;
+        AddRoundPath(tile, lx, ly, ls, ls, Sf(8.0f));
+        g.FillPath(&gradient, &tile);
+
+        static const float kCursor[7][2] = {
+            {0.295f, 0.205f}, {0.295f, 0.715f}, {0.405f, 0.610f}, {0.500f, 0.825f},
+            {0.592f, 0.783f}, {0.497f, 0.570f}, {0.655f, 0.548f},
+        };
+        Gdiplus::PointF points[7];
+        for (int i = 0; i < 7; ++i) {
+            points[i] = Gdiplus::PointF(lx + kCursor[i][0] * ls, ly + kCursor[i][1] * ls);
+        }
+        Gdiplus::SolidBrush white(Gdiplus::Color(255, 255, 255, 255));
+        g.FillPolygon(&white, points, 7);
+    }
+
+    const RECT titleRect{S(62), S(7), std::max(S(150), width - S(330)), S(36)};
+    DrawGpText(g, L"ClickFlow 连点器", *fTitle_, titleRect, Gdiplus::Color(0x0F, 0x17, 0x2A), Gdiplus::StringAlignmentNear,
+               Gdiplus::StringAlignmentCenter);
+    const RECT subtitleRect{S(63), S(36), std::max(S(150), width - S(330)), S(54)};
+    DrawGpText(g, L"多步骤按序循环自动化", *fSubtitle_, subtitleRect, kColorSecondary, Gdiplus::StringAlignmentNear,
+               Gdiplus::StringAlignmentCenter);
+
+    // Status indicator on the right side of the header.
+    Gdiplus::Color dotColor;
+    switch (statusKind_) {
+        case StatusKind::Idle:
+        case StatusKind::Success:
+            dotColor = Gdiplus::Color(16, 185, 129);
+            break;
+        case StatusKind::Running:
+            dotColor = Gdiplus::Color(37, 99, 235);
+            break;
+        case StatusKind::Warning:
+            dotColor = Gdiplus::Color(217, 119, 6);
+            break;
+        case StatusKind::Error:
+            dotColor = Gdiplus::Color(220, 38, 38);
+            break;
+        case StatusKind::Neutral:
+        default:
+            dotColor = Gdiplus::Color(100, 116, 139);
+            break;
+    }
+
+    const int maxRight = width - S(24);
+    const int minLeft = S(316);
+    Gdiplus::StringFormat measureFormat;
+    measureFormat.SetFormatFlags(Gdiplus::StringFormatFlagsNoWrap);
+    Gdiplus::RectF bounds{};
+    if (!statusText_.empty()) {
+        g.MeasureString(statusText_.c_str(), static_cast<INT>(statusText_.size()), fBold_.get(), Gdiplus::PointF(0, 0),
+                        &measureFormat, &bounds);
+    }
+    const float dotCx = std::max(static_cast<float>(minLeft), static_cast<float>(maxRight) - bounds.Width - Sf(11.0f));
+    const float dotCy = Sf(21.5f);
+    {
+        Gdiplus::SolidBrush halo(Gdiplus::Color(42, dotColor.GetR(), dotColor.GetG(), dotColor.GetB()));
+        g.FillEllipse(&halo, dotCx - Sf(7.0f), dotCy - Sf(7.0f), Sf(14.0f), Sf(14.0f));
+        Gdiplus::SolidBrush dot(dotColor);
+        g.FillEllipse(&dot, dotCx - Sf(4.0f), dotCy - Sf(4.0f), Sf(8.0f), Sf(8.0f));
+    }
+
+    const RECT statusRect{minLeft, S(9), maxRight, S(34)};
+    DrawGpText(g, statusText_, *fBold_, statusRect, kColorText, Gdiplus::StringAlignmentFar,
+               Gdiplus::StringAlignmentCenter);
+    const RECT hotkeyRect{minLeft, S(35), maxRight, S(55)};
+    DrawGpText(g, hotkeyHint_, *fSmall_, hotkeyRect, Gdiplus::Color(0x76, 0x86, 0x9C), Gdiplus::StringAlignmentFar,
+               Gdiplus::StringAlignmentCenter);
+}
+
+void App::PaintCards(Gdiplus::Graphics& g) {
+    RECT leftCard = Px(m_.leftCard);
+    RECT rightCard = Px(m_.rightCard);
+    RECT bottomCard = Px(m_.bottomCard);
+    const float radius = Sf(10.0f);
+    auto paintCard = [&](const RECT& physical) {
+        FillRoundRect(g, RECT{physical.left, physical.top + S(1), physical.right, physical.bottom + S(1)}, radius,
+                      kColorCardShadow);
+        FillRoundRect(g, physical, radius, kColorCard);
+        RECT borderRect{physical.left, physical.top, physical.right - 1, physical.bottom - 1};
+        StrokeRoundRect(g, borderRect, radius, kColorCardBorder, 1.0f);
+    };
+    paintCard(leftCard);
+    paintCard(rightCard);
+    paintCard(bottomCard);
+
+    // ---- Left card titles ------------------------------------------------
+    DrawGpText(g, L"步骤序列", *fCardTitle_, Px(m_.leftTitle), kColorText);
+    DrawGpText(g, CountLabelText(), *fSmall_, Px(m_.leftCount), kColorSecondary, Gdiplus::StringAlignmentFar);
+
+    // ---- Right card text -------------------------------------------------
+    const bool active = selectedIndex_ >= 0 && selectedIndex_ < static_cast<int>(config_.steps.size());
+    const StepType type = active ? config_.steps[static_cast<size_t>(selectedIndex_)].type : StepType::LeftClick;
+
+    DrawGpText(g, L"步骤设置", *fCardTitle_, Px(m_.rightTitle), kColorText);
+    DrawGpText(g, active ? L"修改会立即生效，并自动保存" : L"添加或选择步骤后，可在此编辑参数", *fSmall_,
+               Px(m_.editorHint), kColorMuted);
+    DrawGpText(g, L"步骤类型", *fSmall_, Px(m_.typeLabel), active ? kColorSecondary : kColorMuted);
+
+    if (active) {
+        switch (type) {
+            case StepType::LeftClick:
+            case StepType::DoubleClick:
+            case StepType::RightClick:
+            case StepType::Move: {
+                DrawGpText(g, L"X 坐标", *fSmall_, Px(m_.lblX), kColorSecondary);
+                DrawGpText(g, L"Y 坐标", *fSmall_, Px(m_.lblY), kColorSecondary);
+                DrawGpText(g, L"提示：按 F7 或点击「拾取坐标」记录鼠标位置", *fSmall_, Px(m_.hint1), kColorMuted);
+                break;
+            }
+            case StepType::KeyPress: {
+                DrawGpText(g, L"按键 / 组合键", *fSmall_, Px(m_.lblParam), kColorSecondary);
+                DrawGpText(g, L"示例：Enter、Space、A、Ctrl+C、Alt+Tab、F5", *fSmall_, Px(m_.hint1), kColorMuted);
+                DrawGpText(g, L"支持 Ctrl / Alt / Shift / Win 组合与 F1–F24 功能键", *fSmall_, Px(m_.hint2),
+                           kColorMuted);
+                break;
+            }
+            case StepType::TextInput: {
+                DrawGpText(g, L"文本内容", *fSmall_, Px(m_.lblParam), kColorSecondary);
+                DrawGpText(g, L"支持中文、符号与 Emoji，将逐字符输入到当前焦点窗口", *fSmall_, Px(m_.hint1),
+                           kColorMuted);
+                DrawGpText(g, L"最多 512 个字符，空格会按原样输入", *fSmall_, Px(m_.hint2), kColorMuted);
+                break;
+            }
+            case StepType::Delay: {
+                DrawGpText(g, L"等待时长（毫秒）", *fSmall_, Px(m_.lblParam), kColorSecondary);
+                DrawGpText(g, L"执行到此步骤时会暂停指定时长", *fSmall_, Px(m_.hint1), kColorMuted);
+                DrawGpText(g, L"到时后继续下一步，可按 F6 或 F8 立即停止", *fSmall_, Px(m_.hint2), kColorMuted);
+                break;
+            }
+            default:
+                break;
+        }
+        if (type != StepType::Delay) {
+            DrawGpText(g, L"完成后再等待（毫秒）", *fSmall_, Px(m_.lblWait), kColorSecondary);
+        }
+    }
+
+    // ---- Bottom card labels ---------------------------------------------
+    DrawGpText(g, L"循环次数", *fSmall_, Px(m_.lblLoopCount), kColorSecondary);
+    DrawGpText(g, L"0 = 无限", *fSmall_, Px(m_.lblInfinite), kColorMuted);
+    DrawGpText(g, L"循环间隔 (ms)", *fSmall_, Px(m_.lblLoopInterval), kColorSecondary);
+    DrawGpText(g, L"启动延时 (s)", *fSmall_, Px(m_.lblStartDelay), kColorSecondary);
+}
+
+void App::PaintFieldFrames(Gdiplus::Graphics& g) {
+    auto drawFrame = [&g, this](HWND edit, const RECT& base) {
+        if (edit == nullptr || !IsWindowVisible(edit)) {
+            return;
+        }
+        const bool enabled = IsWindowEnabled(edit) != FALSE;
+        const bool focused = GetFocus() == edit;
+        const RECT frame = Px(base);
+        const float radius = Sf(6.0f);
+
+        const Gdiplus::Color background = enabled ? kColorCard : kColorFieldBgDisabled;
+        Gdiplus::Color border = enabled ? kColorFieldBorder : kColorFieldBorderDisabled;
+        if (enabled && focused) {
+            border = kColorAccent;
+        }
+        if (enabled && focused) {
+            RECT halo{frame.left - S(2), frame.top - S(2), frame.right + S(1), frame.bottom + S(1)};
+            StrokeRoundRect(g, halo, Sf(8.0f), Gdiplus::Color(46, 37, 99, 235), Sf(1.5f));
+        }
+        FillRoundRect(g, frame, radius, background);
+        RECT borderRect{frame.left, frame.top, frame.right - 1, frame.bottom - 1};
+        StrokeRoundRect(g, borderRect, radius, border, focused && enabled ? Sf(1.6f) : 1.0f);
+    };
+
+    drawFrame(editX_, m_.fX);
+    drawFrame(editY_, m_.fY);
+    drawFrame(editKey_, m_.fKey);
+    drawFrame(editText_, m_.fText);
+    drawFrame(editDuration_, m_.fDuration);
+    drawFrame(editWait_, m_.fWait);
+    drawFrame(editLoopCount_, m_.fLoopCount);
+    drawFrame(editLoopInterval_, m_.fLoopInterval);
+    drawFrame(editStartDelay_, m_.fStartDelay);
+}
+
+void App::PaintPreview(Gdiplus::Graphics& g) {
+    const RECT box = Px(m_.previewBox);
+    FillRoundRect(g, box, Sf(8.0f), kColorPreviewBg);
+    RECT borderRect{box.left, box.top, box.right - 1, box.bottom - 1};
+    StrokeRoundRect(g, borderRect, Sf(8.0f), kColorPreviewBorder, 1.0f);
+
+    DrawGpText(g, L"执行预览", *fSmallBold_, Px(m_.previewTitle), kColorSecondary);
+
+    const bool active = selectedIndex_ >= 0 && selectedIndex_ < static_cast<int>(config_.steps.size());
+    std::wstring preview;
+    if (active) {
+        preview = FormatStepPreview(config_.steps[static_cast<size_t>(selectedIndex_)]);
+    } else {
+        preview = L"添加步骤后，这里会显示该步骤的执行说明。";
+    }
+    DrawGpText(g, preview, *fPreview_, Px(m_.previewText), kColorTextSoft, Gdiplus::StringAlignmentNear,
+               Gdiplus::StringAlignmentNear, true, 2);
+}
+
+void App::PaintEmptyList(HWND list) {
+    RECT rc{};
+    GetClientRect(list, &rc);
+    const HWND header = ListView_GetHeader(list);
+    int headerHeight = 0;
+    if (header != nullptr) {
+        RECT hr{};
+        GetWindowRect(header, &hr);
+        headerHeight = hr.bottom - hr.top;
+    }
+    const int contentTop = std::min(static_cast<int>(rc.bottom), headerHeight);
+
+    HDC dc = GetDC(list);
+    if (dc == nullptr) {
+        return;
+    }
+
+    // Repaint the unused area below the last row; this also hides the column
+    // divider guides that the themed list control leaves in its empty space.
+    const int itemCount = ListView_GetItemCount(list);
+    int emptyTop = contentTop;
+    if (itemCount > 0) {
+        RECT last{};
+        if (ListView_GetItemRect(list, itemCount - 1, &last, LVIR_BOUNDS)) {
+            emptyTop = std::min(static_cast<int>(rc.bottom), static_cast<int>(last.bottom));
+        }
+    }
+    if (rc.bottom > emptyTop) {
+        RECT fillRect{rc.left, emptyTop, rc.right, rc.bottom};
+        FillRect(dc, &fillRect, brushWhite_ != nullptr ? brushWhite_ : static_cast<HBRUSH>(GetStockObject(WHITE_BRUSH)));
+    }
+    if (itemCount > 0 || rc.bottom <= contentTop) {
+        ReleaseDC(list, dc);
+        return;
+    }
+
+    rc.top = contentTop;
+    const int centerY = rc.top + (rc.bottom - rc.top) / 2;
+    const int oldBkMode = SetBkMode(dc, TRANSPARENT);
+
+    HFONT oldFont = static_cast<HFONT>(SelectObject(dc, gdiBold_));
+    SetTextColor(dc, RGB(0x64, 0x74, 0x8B));
+    RECT line1{rc.left + S(16), centerY - S(40), rc.right - S(16), centerY - S(16)};
+    DrawTextW(dc, L"还没有步骤", -1, &line1, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+
+    SelectObject(dc, gdiBody_);
+    SetTextColor(dc, RGB(0x8A, 0x98, 0xAD));
+    RECT line2{rc.left + S(16), centerY - S(12), rc.right - S(16), centerY + S(10)};
+    DrawTextW(dc, L"点击下方「添加步骤」创建第一步", -1, &line2, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+
+    SetTextColor(dc, RGB(0xA0, 0xAE, 0xC0));
+    RECT line3{rc.left + S(16), centerY + S(14), rc.right - S(16), centerY + S(36)};
+    DrawTextW(dc, L"支持点击、移动、按键、文本与延时，可按顺序循环执行", -1, &line3,
+              DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+
+    SelectObject(dc, oldFont);
+    SetBkMode(dc, oldBkMode);
+    ReleaseDC(list, dc);
+}
+
+LRESULT App::OnHeaderCustomDraw(NMCUSTOMDRAW* cd) {
+    if (cd == nullptr) {
+        return CDRF_DODEFAULT;
+    }
+    switch (cd->dwDrawStage) {
+        case CDDS_PREPAINT:
+            return CDRF_NOTIFYITEMDRAW;
+        case CDDS_ITEMPREPAINT: {
+            HDC dc = cd->hdc;
+            RECT rc = cd->rc;
+            HBRUSH background = CreateSolidBrush(RGB(0xF8, 0xFA, 0xFC));
+            FillRect(dc, &rc, background);
+            DeleteObject(background);
+            RECT line{rc.left, rc.bottom - 1, rc.right, rc.bottom};
+            HBRUSH lineBrush = CreateSolidBrush(RGB(0xE6, 0xEC, 0xF4));
+            FillRect(dc, &line, lineBrush);
+            DeleteObject(lineBrush);
+
+            wchar_t text[64]{};
+            HDITEMW headerItem{};
+            headerItem.mask = HDI_TEXT;
+            headerItem.pszText = text;
+            headerItem.cchTextMax = 63;
+            SendMessageW(cd->hdr.hwndFrom, HDM_GETITEMW, static_cast<WPARAM>(cd->dwItemSpec),
+                         reinterpret_cast<LPARAM>(&headerItem));
+            HFONT oldFont = static_cast<HFONT>(SelectObject(dc, gdiHeader_));
+            const int oldMode = SetBkMode(dc, TRANSPARENT);
+            SetTextColor(dc, RGB(0x64, 0x74, 0x8B));
+            RECT textRect = rc;
+            textRect.left += S(10);
+            textRect.right -= S(6);
+            DrawTextW(dc, text, -1, &textRect, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+            SetBkMode(dc, oldMode);
+            SelectObject(dc, oldFont);
+            return CDRF_SKIPDEFAULT;
+        }
+        default:
+            return CDRF_DODEFAULT;
+    }
+}
+
+LRESULT App::OnListCustomDraw(NMLVCUSTOMDRAW* cd) {
+    if (cd == nullptr) {
+        return CDRF_DODEFAULT;
+    }
+    switch (cd->nmcd.dwDrawStage) {
+        case CDDS_PREPAINT:
+            return CDRF_NOTIFYITEMDRAW;
+        case CDDS_ITEMPREPAINT: {
+            const int index = static_cast<int>(cd->nmcd.dwItemSpec);
+            if (index < 0 || index >= static_cast<int>(config_.steps.size())) {
+                return CDRF_DODEFAULT;
+            }
+            HDC dc = cd->nmcd.hdc;
+            RECT row = cd->nmcd.rc;
+            const bool selected = (ListView_GetItemState(list_, index, LVIS_SELECTED) & LVIS_SELECTED) != 0;
+            const bool enabled = config_.steps[static_cast<size_t>(index)].enabled;
+            const bool focused = GetFocus() == list_;
+
+            const COLORREF rowBg = selected ? RGB(0xE8, 0xF1, 0xFF)
+                                            : (index % 2 == 0 ? RGB(0xFF, 0xFF, 0xFF) : RGB(0xFA, 0xFC, 0xFF));
+            HBRUSH bgBrush = CreateSolidBrush(rowBg);
+            FillRect(dc, &row, bgBrush);
+            DeleteObject(bgBrush);
+
+            if (selected) {
+                RECT bar{row.left, row.top + S(5), row.left + std::max(2, S(3)), row.bottom - S(5)};
+                HBRUSH barBrush = CreateSolidBrush(focused ? RGB(0x25, 0x63, 0xEB) : RGB(0x93, 0xC5, 0xFD));
+                FillRect(dc, &bar, barBrush);
+                DeleteObject(barBrush);
+            }
+
+            const int columnCount = 5;
+            for (int col = 0; col < columnCount; ++col) {
+                RECT cell{};
+                if (col == 0) {
+                    cell = row;
+                    cell.right = cell.left + ListView_GetColumnWidth(list_, 0);
+                } else {
+                    if (!ListView_GetSubItemRect(list_, index, col, LVIR_BOUNDS, &cell)) {
+                        continue;
+                    }
+                }
+                wchar_t text[512]{};
+                ListView_GetItemText(list_, index, col, text, 511);
+                if (text[0] == L'\0') {
+                    continue;
+                }
+
+                COLORREF color = enabled ? RGB(0x33, 0x41, 0x55) : RGB(0x9A, 0xA7, 0xB8);
+                if (selected) {
+                    color = enabled ? RGB(0x1E, 0x3A, 0x8A) : RGB(0x64, 0x74, 0x8B);
+                }
+                HFONT font = gdiBody_;
+                if (col == 0) {
+                    color = selected ? RGB(0x3B, 0x5B, 0xDB) : RGB(0x94, 0xA3, 0xB8);
+                } else if (col == 1) {
+                    font = gdiBold_;
+                    color = enabled ? (selected ? RGB(0x1E, 0x3A, 0x8A) : RGB(0x0F, 0x17, 0x2A)) : RGB(0x94, 0xA3, 0xB8);
+                } else if (col == 3) {
+                    color = enabled ? (selected ? RGB(0x33, 0x41, 0x55) : RGB(0x64, 0x74, 0x8B)) : RGB(0x9A, 0xA7, 0xB8);
+                } else if (col == 4) {
+                    color = enabled ? (selected ? RGB(0x04, 0x78, 0x57) : RGB(0x05, 0x96, 0x69)) : RGB(0x94, 0xA3, 0xB8);
+                    const int dotRadius = std::max(2, S(3));
+                    const int cx = cell.left + S(10) + dotRadius;
+                    const int cy = (cell.top + cell.bottom) / 2;
+                    HBRUSH dotBrush = CreateSolidBrush(color);
+                    HPEN dotPen = CreatePen(PS_SOLID, 1, color);
+                    HGDIOBJ oldPen = SelectObject(dc, dotPen);
+                    HGDIOBJ oldBrush = SelectObject(dc, dotBrush);
+                    Ellipse(dc, cx - dotRadius, cy - dotRadius, cx + dotRadius, cy + dotRadius);
+                    SelectObject(dc, oldPen);
+                    SelectObject(dc, oldBrush);
+                    DeleteObject(dotPen);
+                    DeleteObject(dotBrush);
+                }
+
+                HFONT oldFont = static_cast<HFONT>(SelectObject(dc, font));
+                const int oldMode = SetBkMode(dc, TRANSPARENT);
+                SetTextColor(dc, color);
+                RECT textRect = cell;
+                if (col == 4) {
+                    textRect.left = cell.left + S(10) + std::max(2, S(3)) * 2 + S(5);
+                } else {
+                    textRect.left += S(10);
+                }
+                textRect.right -= S(8);
+                DrawTextW(dc, text, -1, &textRect, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+                SetBkMode(dc, oldMode);
+                SelectObject(dc, oldFont);
+            }
+            return CDRF_SKIPDEFAULT;
+        }
+        default:
+            return CDRF_DODEFAULT;
+    }
+}
+
+// ===========================================================================
+// Message handling
+// ===========================================================================
+LRESULT CALLBACK App::ListSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam, UINT_PTR subclassId,
+                                       DWORD_PTR refData) {
+    (void)subclassId;
+    App* self = reinterpret_cast<App*>(refData);
+    if (self != nullptr) {
+        if (msg == WM_NOTIFY) {
+            auto* header = reinterpret_cast<NMHDR*>(lParam);
+            if (header != nullptr && header->code == NM_CUSTOMDRAW) {
+                const HWND listHeader = ListView_GetHeader(hwnd);
+                if (header->hwndFrom == listHeader) {
+                    return self->OnHeaderCustomDraw(reinterpret_cast<NMCUSTOMDRAW*>(lParam));
+                }
+            }
+        } else if (msg == WM_PAINT) {
+            const LRESULT result = DefSubclassProc(hwnd, msg, wParam, lParam);
+            self->PaintEmptyList(hwnd);
+            return result;
+        } else if (msg == WM_NCDESTROY) {
+            RemoveWindowSubclass(hwnd, ListSubclassProc, 1);
+        }
+    }
+    return DefSubclassProc(hwnd, msg, wParam, lParam);
+}
+
+LRESULT App::OnCommand(WPARAM wParam, LPARAM lParam) {
+    const int id = LOWORD(wParam);
+    const int code = HIWORD(wParam);
+    const HWND control = reinterpret_cast<HWND>(lParam);
+
+    if (code == EN_CHANGE) {
+        if (suppressEditor_) {
+            return 0;
+        }
+        if (id == ID_EDIT_LOOP_COUNT || id == ID_EDIT_LOOP_INTERVAL || id == ID_EDIT_START_DELAY) {
+            OnSettingsChanged();
+        } else {
+            OnEditorChanged();
+        }
+        return 0;
+    }
+
+    if (code == EN_SETFOCUS) {
+        if (!IsEditControl(control)) {
+            return 0;
+        }
+        if (picking_) {
+            CancelTransientState();
+            UpdateIdleStatus(false);
+        }
+        switch (id) {
+            case ID_EDIT_X:
+            case ID_EDIT_Y:
+            case ID_EDIT_DURATION:
+            case ID_EDIT_WAIT:
+            case ID_EDIT_LOOP_COUNT:
+            case ID_EDIT_LOOP_INTERVAL:
+            case ID_EDIT_START_DELAY:
+                SendMessageW(control, EM_SETSEL, 0, -1);
+                break;
+            default:
+                break;
+        }
+        RECT right = Px(m_.rightCard);
+        RECT bottom = Px(m_.bottomCard);
+        InvalidateRect(hwnd_, &right, FALSE);
+        InvalidateRect(hwnd_, &bottom, FALSE);
+        return 0;
+    }
+
+    if (code == EN_KILLFOCUS) {
+        if (!IsEditControl(control)) {
+            return 0;
+        }
+        bool stepEdit = false;
+        switch (id) {
+            case ID_EDIT_X:
+                NormalizeField(control, -kMaxCoordAbs, kMaxCoordAbs);
+                stepEdit = true;
+                break;
+            case ID_EDIT_Y:
+                NormalizeField(control, -kMaxCoordAbs, kMaxCoordAbs);
+                stepEdit = true;
+                break;
+            case ID_EDIT_DURATION:
+                NormalizeField(control, 0, kMaxWaitMs);
+                stepEdit = true;
+                break;
+            case ID_EDIT_WAIT:
+                NormalizeField(control, 0, kMaxWaitMs);
+                stepEdit = true;
+                break;
+            case ID_EDIT_LOOP_COUNT:
+                NormalizeField(control, 0, kMaxRounds);
+                break;
+            case ID_EDIT_LOOP_INTERVAL:
+                NormalizeField(control, 0, kMaxWaitMs);
+                break;
+            case ID_EDIT_START_DELAY:
+                NormalizeField(control, 0, kMaxStartDelaySec);
+                break;
+            default:
+                return 0;
+        }
+        if (!suppressEditor_ && !running_ && !stopping_) {
+            if (stepEdit) {
+                OnEditorChanged();
+            } else {
+                OnSettingsChanged();
+            }
+        }
+        RECT right = Px(m_.rightCard);
+        RECT bottom = Px(m_.bottomCard);
+        InvalidateRect(hwnd_, &right, FALSE);
+        InvalidateRect(hwnd_, &bottom, FALSE);
+        return 0;
+    }
+
+    if (code == BN_CLICKED) {
+        switch (id) {
+            case ID_BTN_ADD:
+                OnAddStep();
+                break;
+            case ID_BTN_COPY:
+                OnCopyStep();
+                break;
+            case ID_BTN_DELETE:
+                OnDeleteStep();
+                break;
+            case ID_BTN_UP:
+                OnMoveStep(-1);
+                break;
+            case ID_BTN_DOWN:
+                OnMoveStep(1);
+                break;
+            case ID_BTN_TYPE:
+                OnTypeButton();
+                break;
+            case ID_BTN_PICK:
+                OnPickButton();
+                break;
+            case ID_BTN_RUN:
+                OnRunButton();
+                break;
+            case ID_CHK_ENABLED:
+                OnEnabledToggled();
+                break;
+            case ID_CHK_MINIMIZE:
+                OnMinimizeToggled();
+                break;
+            default:
+                break;
+        }
+        return 0;
+    }
+
+    return 0;
+}
+
+LRESULT App::OnNotify(LPARAM lParam) {
+    auto* header = reinterpret_cast<NMHDR*>(lParam);
+    if (header == nullptr) {
+        return 0;
+    }
+    if (header->idFrom == ID_LIST) {
+        if (header->code == LVN_ITEMCHANGED) {
+            OnListSelectionChanged();
+            return 0;
+        }
+        if (header->code == NM_CUSTOMDRAW) {
+            return OnListCustomDraw(reinterpret_cast<NMLVCUSTOMDRAW*>(lParam));
+        }
+    }
+    return 0;
+}
+
+LRESULT App::HandleMessage(UINT msg, WPARAM wParam, LPARAM lParam) {
+    switch (msg) {
+        case WM_ERASEBKGND:
+            return 1;
+
+        case WM_SIZE:
+            if (wParam != SIZE_MINIMIZED) {
+                UpdateLayoutMetrics();
+                InvalidateRect(hwnd_, nullptr, FALSE);
+            }
+            return 0;
+
+        case WM_GETMINMAXINFO: {
+            auto* info = reinterpret_cast<MINMAXINFO*>(lParam);
+            RECT rc{0, 0, S(kMinWidth), S(kMinHeight)};
+            AdjustWindowRectExForDpi(&rc, static_cast<DWORD>(GetWindowLongW(hwnd_, GWL_STYLE)), FALSE,
+                                     static_cast<DWORD>(GetWindowLongW(hwnd_, GWL_EXSTYLE)), static_cast<UINT>(dpi_));
+            info->ptMinTrackSize.x = rc.right - rc.left;
+            info->ptMinTrackSize.y = rc.bottom - rc.top;
+            return 0;
+        }
+
+        case WM_DPICHANGED: {
+            const int newDpi = static_cast<int>(HIWORD(wParam));
+            if (newDpi > 0) {
+                dpi_ = newDpi;
+                if (resourcesReady_) {
+                    CreateFonts();
+                    ApplyFontsToControls();
+                    RebuildRowImageList();
+                }
+                const RECT* suggested = reinterpret_cast<const RECT*>(lParam);
+                if (suggested != nullptr) {
+                    SetWindowPos(hwnd_, nullptr, suggested->left, suggested->top, suggested->right - suggested->left,
+                                 suggested->bottom - suggested->top, SWP_NOZORDER | SWP_NOACTIVATE);
+                }
+                UpdateLayoutMetrics();
+                InvalidateRect(hwnd_, nullptr, TRUE);
+            }
+            return 0;
+        }
+
+        case WM_PAINT:
+            Paint();
+            return 0;
+
+        case WM_CTLCOLOREDIT: {
+            HDC dc = reinterpret_cast<HDC>(wParam);
+            HWND control = reinterpret_cast<HWND>(lParam);
+            if (IsEditControl(control) && brushWhite_ != nullptr) {
+                SetTextColor(dc, RGB(0x1E, 0x29, 0x3B));
+                SetBkColor(dc, RGB(255, 255, 255));
+                return reinterpret_cast<LRESULT>(brushWhite_);
+            }
+            break;
+        }
+
+        case WM_CTLCOLORSTATIC: {
+            HDC dc = reinterpret_cast<HDC>(wParam);
+            HWND control = reinterpret_cast<HWND>(lParam);
+            if (IsEditControl(control) && brushDisabled_ != nullptr) {
+                SetTextColor(dc, RGB(0x94, 0xA3, 0xB8));
+                SetBkColor(dc, RGB(0xF8, 0xFA, 0xFC));
+                return reinterpret_cast<LRESULT>(brushDisabled_);
+            }
+            break;
+        }
+
+        case WM_COMMAND:
+            return OnCommand(wParam, lParam);
+
+        case WM_NOTIFY:
+            return OnNotify(lParam);
+
+        case WM_HOTKEY: {
+            const int id = static_cast<int>(wParam);
+            if (id == HOTKEY_F6) {
+                if (running_) {
+                    RequestStop();
+                } else {
+                    StartRun();
+                }
+            } else if (id == HOTKEY_F7) {
+                OnHotkeyPick();
+            } else if (id == HOTKEY_F8) {
+                if (running_) {
+                    RequestStop();
+                }
+            }
+            return 0;
+        }
+
+        case WM_TIMER:
+            switch (static_cast<UINT_PTR>(wParam)) {
+                case TIMER_PICK:
+                    OnPickTimer();
+                    return 0;
+                case TIMER_TRANSIENT:
+                    OnTransientTimer();
+                    return 0;
+                case TIMER_SAVE:
+                    KillTimer(hwnd_, TIMER_SAVE);
+                    SaveConfig(true);
+                    return 0;
+                case TIMER_COUNTDOWN:
+                    OnCountdownTimer();
+                    return 0;
+                default:
+                    break;
+            }
+            break;
+
+        case WM_APP_PROGRESS:
+            OnProgressMessage(static_cast<int>(wParam), static_cast<int>(lParam));
+            return 0;
+
+        case WM_APP_DONE:
+            OnRunDone(static_cast<ExecResult>(static_cast<int>(wParam)));
+            return 0;
+
+        case WM_CLOSE:
+            DestroyWindow(hwnd_);
+            return 0;
+
+        case WM_DESTROY:
+            KillTimer(hwnd_, TIMER_PICK);
+            KillTimer(hwnd_, TIMER_TRANSIENT);
+            KillTimer(hwnd_, TIMER_SAVE);
+            KillTimer(hwnd_, TIMER_COUNTDOWN);
+            UnregisterHotkeys();
+            if (stopEvent_ != nullptr) {
+                SetEvent(stopEvent_);
+            }
+            if (worker_.joinable()) {
+                worker_.join();
+            }
+            if (stopEvent_ != nullptr) {
+                CloseHandle(stopEvent_);
+                stopEvent_ = nullptr;
+            }
+            running_ = false;
+            stopping_ = false;
+            SaveConfig(false);
+            PostQuitMessage(0);
+            return 0;
+
+        default:
+            break;
+    }
+    return DefWindowProcW(hwnd_, msg, wParam, lParam);
+}
+
+LRESULT CALLBACK App::WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
+    App* self = reinterpret_cast<App*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+    if (msg == WM_NCCREATE) {
+        auto* create = reinterpret_cast<CREATESTRUCTW*>(lParam);
+        self = reinterpret_cast<App*>(create->lpCreateParams);
+        if (self != nullptr) {
+            self->hwnd_ = hwnd;
+            SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(self));
+        }
+        return DefWindowProcW(hwnd, msg, wParam, lParam);
+    }
+    if (self == nullptr) {
+        return DefWindowProcW(hwnd, msg, wParam, lParam);
+    }
+    if (msg == WM_NCDESTROY) {
+        SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
+        const LRESULT result = DefWindowProcW(hwnd, msg, wParam, lParam);
+        self->DestroyResources();
+        return result;
+    }
+    return self->HandleMessage(msg, wParam, lParam);
+}
+
+}  // namespace clickflow

@@ -1,0 +1,42 @@
+#include <windows.h>
+
+#include <commctrl.h>
+#include <objidl.h>
+#include <gdiplus.h>
+
+#include "app.h"
+#include "ui_controls.h"
+
+int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCmd) {
+    // The manifest already declares PerMonitorV2; this covers hosts that ignore it.
+    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+
+    INITCOMMONCONTROLSEX commonControls{sizeof(commonControls), ICC_LISTVIEW_CLASSES | ICC_STANDARD_CLASSES};
+    InitCommonControlsEx(&commonControls);
+
+    Gdiplus::GdiplusStartupInput gdiplusInput;
+    ULONG_PTR gdiplusToken = 0;
+    if (Gdiplus::GdiplusStartup(&gdiplusToken, &gdiplusInput, nullptr) != Gdiplus::Ok) {
+        MessageBoxW(nullptr, L"无法初始化图形组件（GDI+）。", L"ClickFlow", MB_OK | MB_ICONERROR);
+        return 1;
+    }
+
+    if (!clickflow::ui::RegisterControlClasses(instance)) {
+        Gdiplus::GdiplusShutdown(gdiplusToken);
+        MessageBoxW(nullptr, L"无法注册界面控件类。", L"ClickFlow", MB_OK | MB_ICONERROR);
+        return 2;
+    }
+
+    int exitCode = 0;
+    {
+        clickflow::App app;
+        if (!app.Create(instance, showCmd)) {
+            exitCode = 3;
+        } else {
+            exitCode = app.RunMessageLoop();
+        }
+    }
+
+    Gdiplus::GdiplusShutdown(gdiplusToken);
+    return exitCode;
+}
