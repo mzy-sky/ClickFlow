@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "i18n.h"
 #include "resource.h"
 #include "ui_paint.h"
 
@@ -90,7 +91,7 @@ bool App::Create(HINSTANCE instance, int showCmd, const std::wstring& initialPat
     const int posX = work.left + std::max(0, static_cast<int>((work.right - work.left) - winW) / 2);
     const int posY = work.top + std::max(0, static_cast<int>((work.bottom - work.top) - winH) / 2);
 
-    hwnd_ = CreateWindowExW(0, kMainClass, L"ClickFlow 连点器", style, posX, posY, winW, winH, nullptr, nullptr,
+    hwnd_ = CreateWindowExW(0, kMainClass, Tr(L"ClickFlow 连点器"), style, posX, posY, winW, winH, nullptr, nullptr,
                             instance, this);
     if (hwnd_ == nullptr) {
         return false;
@@ -117,7 +118,7 @@ bool App::Create(HINSTANCE instance, int showCmd, const std::wstring& initialPat
     }
 
     if (!configWarning_.empty()) {
-        SetTransientStatus(L"配置读取失败，已使用默认设置", StatusKind::Warning, 3500);
+        SetTransientStatus(Tr(L"配置读取失败，已使用默认设置"), StatusKind::Warning, 3500);
     } else {
         UpdateIdleStatus(true);
     }
@@ -367,7 +368,7 @@ void App::UpdateLayoutMetrics() {
     m.navBar = RECT{0, 0, W, kNavHeight};
     m.navBrand = RECT{16, 8, 150, kNavHeight - 8};
     {
-        const int widths[5] = {62, 62, 62, 92, 62};
+        const int widths[5] = {80, 80, 80, 118, 86};
         int x = 158;
         for (int i = 0; i < 5; ++i) {
             m.navItem[i] = RECT{x, 7, x + widths[i], kNavHeight - 7};
@@ -407,10 +408,10 @@ void App::UpdateLayoutMetrics() {
         const int tbH = 32;
         const int tbY = m.leftCard.bottom - 14 - tbH;
         m.btnAdd = RECT{lx, tbY, lx + 108, tbY + tbH};
-        m.btnCopy = RECT{m.btnAdd.right + 8, tbY, m.btnAdd.right + 8 + 64, tbY + tbH};
-        m.btnDelete = RECT{m.btnCopy.right + 8, tbY, m.btnCopy.right + 8 + 64, tbY + tbH};
-        m.btnDown = RECT{lx + lw - 62, tbY, lx + lw, tbY + tbH};
-        m.btnUp = RECT{m.btnDown.left - 6 - 62, tbY, m.btnDown.left - 6, tbY + tbH};
+        m.btnCopy = RECT{m.btnAdd.right + 8, tbY, m.btnAdd.right + 8 + 76, tbY + tbH};
+        m.btnDelete = RECT{m.btnCopy.right + 8, tbY, m.btnCopy.right + 8 + 76, tbY + tbH};
+        m.btnDown = RECT{lx + lw - 70, tbY, lx + lw, tbY + tbH};
+        m.btnUp = RECT{m.btnDown.left - 6 - 70, tbY, m.btnDown.left - 6, tbY + tbH};
         m.list = RECT{lx, contentTop + 46, lx + lw, tbY - 10};
     }
 
@@ -539,9 +540,9 @@ void App::UpdateListColumns() {
     const RECT lr = Px(m_.list);
     const int total = std::max(100, static_cast<int>(lr.right - lr.left));
     const int c0 = S(42);
-    const int c1 = S(100);
+    const int c1 = S(104);
     const int c3 = S(86);
-    const int c4 = S(68);
+    const int c4 = S(84);
     const int flex = std::max(S(110), total - c0 - c1 - c3 - c4);
     const int widths[5] = {c0, c1, flex, c3, c4};
     for (int i = 0; i < 5; ++i) {
@@ -676,7 +677,7 @@ void App::CreateChildControls() {
         if (list_ != nullptr) {
             ListView_SetExtendedListViewStyle(list_, LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER);
             SetWindowTheme(list_, L"Explorer", nullptr);
-            const wchar_t* headers[] = {L"#", L"类型", L"参数", L"完成后等待", L"状态"};
+            const wchar_t* headers[] = {L"#", Tr(L"类型"), Tr(L"参数"), Tr(L"完成后等待"), Tr(L"状态")};
             for (int i = 0; i < 5; ++i) {
                 LVCOLUMNW column{};
                 column.mask = LVCF_TEXT | LVCF_WIDTH | LVCF_FMT;
@@ -694,33 +695,33 @@ void App::CreateChildControls() {
         return ui::CreateButton(hwnd_, id, text, Px(base), kind, icon, font);
     };
 
-    btnAdd_ = makeButton(ID_BTN_ADD, L"添加步骤", m_.btnAdd, ui::ButtonKind::Secondary, ui::ButtonIcon::Plus, gdiBold_);
-    btnCopy_ = makeButton(ID_BTN_COPY, L"复制", m_.btnCopy, ui::ButtonKind::Secondary, ui::ButtonIcon::None, gdiBold_);
+    btnAdd_ = makeButton(ID_BTN_ADD, Tr(L"添加步骤"), m_.btnAdd, ui::ButtonKind::Secondary, ui::ButtonIcon::Plus, gdiBold_);
+    btnCopy_ = makeButton(ID_BTN_COPY, Tr(L"复制"), m_.btnCopy, ui::ButtonKind::Secondary, ui::ButtonIcon::None, gdiBold_);
     btnDelete_ =
-        makeButton(ID_BTN_DELETE, L"删除", m_.btnDelete, ui::ButtonKind::Secondary, ui::ButtonIcon::None, gdiBold_);
-    btnUp_ = makeButton(ID_BTN_UP, L"上移", m_.btnUp, ui::ButtonKind::Secondary, ui::ButtonIcon::ArrowUp, gdiBold_);
+        makeButton(ID_BTN_DELETE, Tr(L"删除"), m_.btnDelete, ui::ButtonKind::Secondary, ui::ButtonIcon::None, gdiBold_);
+    btnUp_ = makeButton(ID_BTN_UP, Tr(L"上移"), m_.btnUp, ui::ButtonKind::Secondary, ui::ButtonIcon::ArrowUp, gdiBold_);
     btnDown_ =
-        makeButton(ID_BTN_DOWN, L"下移", m_.btnDown, ui::ButtonKind::Secondary, ui::ButtonIcon::ArrowDown, gdiBold_);
-    btnType_ = makeButton(ID_BTN_TYPE, L"未选择步骤", m_.btnType, ui::ButtonKind::Secondary, ui::ButtonIcon::ChevronDown,
+        makeButton(ID_BTN_DOWN, Tr(L"下移"), m_.btnDown, ui::ButtonKind::Secondary, ui::ButtonIcon::ArrowDown, gdiBold_);
+    btnType_ = makeButton(ID_BTN_TYPE, Tr(L"未选择步骤"), m_.btnType, ui::ButtonKind::Secondary, ui::ButtonIcon::ChevronDown,
                           gdiBody_);
 
     editX_ = CreateEditControl(ID_EDIT_X, false, 8);
     editY_ = CreateEditControl(ID_EDIT_Y, false, 8);
     btnPick_ =
-        makeButton(ID_BTN_PICK, L"拾取坐标", m_.btnPick, ui::ButtonKind::Secondary, ui::ButtonIcon::None, gdiBold_);
+        makeButton(ID_BTN_PICK, Tr(L"拾取坐标"), m_.btnPick, ui::ButtonKind::Secondary, ui::ButtonIcon::None, gdiBold_);
     editKey_ = CreateEditControl(ID_EDIT_KEY, false, kMaxKeyLen);
     editText_ = CreateEditControl(ID_EDIT_TEXT, false, kMaxTextLen);
     editDuration_ = CreateEditControl(ID_EDIT_DURATION, true, 7);
     editWait_ = CreateEditControl(ID_EDIT_WAIT, true, 7);
-    chkEnabled_ = ui::CreateCheck(hwnd_, ID_CHK_ENABLED, L"启用此步骤", Px(m_.chkEnabled), true, gdiBody_);
+    chkEnabled_ = ui::CreateCheck(hwnd_, ID_CHK_ENABLED, Tr(L"启用此步骤"), Px(m_.chkEnabled), true, gdiBody_);
 
     editLoopCount_ = CreateEditControl(ID_EDIT_LOOP_COUNT, true, 7);
     editLoopInterval_ = CreateEditControl(ID_EDIT_LOOP_INTERVAL, true, 7);
     editStartDelay_ = CreateEditControl(ID_EDIT_START_DELAY, true, 4);
     chkMinimize_ =
-        ui::CreateCheck(hwnd_, ID_CHK_MINIMIZE, L"开始时最小化本窗口", Px(m_.chkMinimize), true, gdiBody_);
+        ui::CreateCheck(hwnd_, ID_CHK_MINIMIZE, Tr(L"开始时最小化本窗口"), Px(m_.chkMinimize), true, gdiBody_);
     btnRun_ =
-        makeButton(ID_BTN_RUN, L"开始运行", m_.btnRun, ui::ButtonKind::Primary, ui::ButtonIcon::Play, gdiRun_);
+        makeButton(ID_BTN_RUN, Tr(L"开始运行"), m_.btnRun, ui::ButtonKind::Primary, ui::ButtonIcon::Play, gdiRun_);
 
     auto placeEdit = [this](HWND edit, const RECT& frameBase) {
         if (edit == nullptr) {
@@ -757,7 +758,7 @@ void App::LoadEditorFromStep() {
         SetWindowTextW(editDuration_, L"");
         SetWindowTextW(editWait_, L"");
         ui::SetCheck(chkEnabled_, false);
-        SetWindowTextW(btnType_, L"未选择步骤");
+        SetWindowTextW(btnType_, Tr(L"未选择步骤"));
     } else {
         const Step& step = doc_.steps[static_cast<size_t>(selectedIndex_)];
         SetWindowTextW(editX_, std::to_wstring(step.x).c_str());
@@ -853,13 +854,13 @@ void App::OnTypeButton() {
         const wchar_t* label;
     };
     const Item items[kStepTypeCount] = {
-        {StepType::LeftClick, L"左键单击\t单击鼠标左键一次"},
-        {StepType::DoubleClick, L"左键双击\t快速连续单击左键两次"},
-        {StepType::RightClick, L"右键单击\t单击鼠标右键一次"},
-        {StepType::Move, L"移动鼠标\t只移动指针，不点击"},
-        {StepType::KeyPress, L"键盘按键\t按下单键或组合键"},
-        {StepType::TextInput, L"输入文本\t逐字符输入文字，支持中文"},
-        {StepType::Delay, L"延时\t暂停指定的毫秒数"},
+        {StepType::LeftClick, Tr(L"左键单击\t单击鼠标左键一次")},
+        {StepType::DoubleClick, Tr(L"左键双击\t快速连续单击左键两次")},
+        {StepType::RightClick, Tr(L"右键单击\t单击鼠标右键一次")},
+        {StepType::Move, Tr(L"移动鼠标\t只移动指针，不点击")},
+        {StepType::KeyPress, Tr(L"键盘按键\t按下单键或组合键")},
+        {StepType::TextInput, Tr(L"输入文本\t逐字符输入文字，支持中文")},
+        {StepType::Delay, Tr(L"延时\t暂停指定的毫秒数")},
     };
     for (int i = 0; i < kStepTypeCount; ++i) {
         const UINT flags = MF_STRING | (items[i].type == currentType ? MF_CHECKED : 0);
@@ -914,7 +915,7 @@ void App::OnTypePicked(StepType type) {
 std::wstring App::CountLabelText() const {
     const int total = static_cast<int>(doc_.steps.size());
     if (total == 0) {
-        return L"暂无步骤";
+        return Tr(L"暂无步骤");
     }
     int enabled = 0;
     for (const Step& step : doc_.steps) {
@@ -922,7 +923,7 @@ std::wstring App::CountLabelText() const {
             ++enabled;
         }
     }
-    return L"共 " + std::to_wstring(total) + L" 步 · 启用 " + std::to_wstring(enabled);
+    return FormatTr(L"共 %d 步 · 启用 %d", total, enabled);
 }
 
 void App::RefreshListRow(int index) {
@@ -934,7 +935,7 @@ void App::RefreshListRow(int index) {
     std::wstring typeName = StepTypeName(step.type);
     std::wstring parameter = FormatStepParameter(step);
     std::wstring wait = FormatStepWait(step);
-    std::wstring state = step.enabled ? L"启用" : L"停用";
+    std::wstring state = step.enabled ? Tr(L"启用") : Tr(L"停用");
     ListView_SetItemText(list_, index, 1, typeName.data());
     ListView_SetItemText(list_, index, 2, parameter.data());
     ListView_SetItemText(list_, index, 3, wait.data());
@@ -964,7 +965,7 @@ void App::RebuildList() {
         std::wstring typeName = StepTypeName(step.type);
         std::wstring parameter = FormatStepParameter(step);
         std::wstring wait = FormatStepWait(step);
-        std::wstring state = step.enabled ? L"启用" : L"停用";
+        std::wstring state = step.enabled ? Tr(L"启用") : Tr(L"停用");
         ListView_SetItemText(list_, row, 1, typeName.data());
         ListView_SetItemText(list_, row, 2, parameter.data());
         ListView_SetItemText(list_, row, 3, wait.data());
@@ -1020,7 +1021,7 @@ void App::OnAddStep() {
         return;
     }
     if (static_cast<int>(doc_.steps.size()) >= kMaxSteps) {
-        SetTransientStatus(L"最多支持 " + std::to_wstring(kMaxSteps) + L" 个步骤", StatusKind::Warning, 2200);
+        SetTransientStatus(FormatTr(L"最多支持 %d 个步骤", kMaxSteps), StatusKind::Warning, 2200);
         return;
     }
     Step step;
@@ -1045,7 +1046,7 @@ void App::OnCopyStep() {
         return;
     }
     if (static_cast<int>(doc_.steps.size()) >= kMaxSteps) {
-        SetTransientStatus(L"最多支持 " + std::to_wstring(kMaxSteps) + L" 个步骤", StatusKind::Warning, 2200);
+        SetTransientStatus(FormatTr(L"最多支持 %d 个步骤", kMaxSteps), StatusKind::Warning, 2200);
         return;
     }
     const Step copied = doc_.steps[static_cast<size_t>(selectedIndex_)];
@@ -1145,11 +1146,9 @@ void App::UpdateIdleStatus(bool cancelTransient) {
         if (CountNodesOfType(doc_.graph, NodeType::Action) == 0 &&
             CountNodesOfType(doc_.graph, NodeType::Condition) == 0 &&
             CountNodesOfType(doc_.graph, NodeType::StateDetect) == 0) {
-            SetStatus(L"就绪 · 从开始节点连线，或右键画布添加节点", StatusKind::Neutral);
+            SetStatus(Tr(L"就绪 · 从开始节点连线，或右键画布添加节点"), StatusKind::Neutral);
         } else {
-            SetStatus(L"就绪 · 规则蓝图：" + std::to_wstring(nodeCount) + L" 个节点 · " + std::to_wstring(linkCount) +
-                          L" 条连线",
-                      StatusKind::Idle);
+            SetStatus(FormatTr(L"就绪 · 规则蓝图：%d 个节点 · %d 条连线", nodeCount, linkCount), StatusKind::Idle);
         }
         return;
     }
@@ -1161,12 +1160,11 @@ void App::UpdateIdleStatus(bool cancelTransient) {
         }
     }
     if (total == 0) {
-        SetStatus(L"就绪 · 还没有步骤", StatusKind::Neutral);
+        SetStatus(Tr(L"就绪 · 还没有步骤"), StatusKind::Neutral);
     } else if (enabled == 0) {
-        SetStatus(L"就绪 · 还没有启用的步骤", StatusKind::Neutral);
+        SetStatus(Tr(L"就绪 · 还没有启用的步骤"), StatusKind::Neutral);
     } else {
-        SetStatus(L"就绪 · 已启用 " + std::to_wstring(enabled) + L" / " + std::to_wstring(total) + L" 个步骤",
-                  StatusKind::Idle);
+        SetStatus(FormatTr(L"就绪 · 已启用 %d / %d 个步骤", enabled, total), StatusKind::Idle);
     }
 }
 
@@ -1215,7 +1213,7 @@ void App::StartPickCountdown() {
     transientActive_ = true; // Return to the idle message after the capture message expires.
     picking_ = true;
     pickRemaining_ = ClampInt(prefs_.pickCountdownSec, 1, 10);
-    SetStatus(L"取点倒计时 " + std::to_wstring(pickRemaining_) + L" 秒 · 请将鼠标移到目标位置", StatusKind::Warning);
+    SetStatus(FormatTr(L"取点倒计时 %d 秒 · 请将鼠标移到目标位置", pickRemaining_), StatusKind::Warning);
     SetTimer(hwnd_, kTimerPick, 1000, nullptr);
 }
 
@@ -1225,8 +1223,7 @@ void App::OnPickTimer() {
     }
     --pickRemaining_;
     if (pickRemaining_ > 0) {
-        SetStatus(L"取点倒计时 " + std::to_wstring(pickRemaining_) + L" 秒 · 请将鼠标移到目标位置",
-                  StatusKind::Warning);
+        SetStatus(FormatTr(L"取点倒计时 %d 秒 · 请将鼠标移到目标位置", pickRemaining_), StatusKind::Warning);
         return;
     }
     KillTimer(hwnd_, kTimerPick);
@@ -1244,7 +1241,7 @@ void App::OnHotkeyPick() {
     }
     if (selectedIndex_ < 0 || selectedIndex_ >= static_cast<int>(doc_.steps.size()) ||
         !StepUsesCoords(doc_.steps[static_cast<size_t>(selectedIndex_)].type)) {
-        SetTransientStatus(L"请先选中一个点击或移动步骤，再按 F7 拾取坐标", StatusKind::Warning, 2400);
+        SetTransientStatus(Tr(L"请先选中一个点击或移动步骤，再按 F7 拾取坐标"), StatusKind::Warning, 2400);
         return;
     }
     if (picking_) {
@@ -1275,8 +1272,7 @@ void App::CaptureCursorToSelectedStep() {
 
     RefreshListRow(selectedIndex_);
     ScheduleSave();
-    SetTransientStatus(L"已拾取坐标 (" + std::to_wstring(step.x) + L", " + std::to_wstring(step.y) + L")",
-                       StatusKind::Success, 1800);
+    SetTransientStatus(FormatTr(L"已拾取坐标 (%d, %d)", step.x, step.y), StatusKind::Success, 1800);
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
@@ -1293,9 +1289,9 @@ void App::RegisterHotkeys() {
         const wchar_t* label;
     };
     const Entry entries[] = {
-        {hkF6_, L"F6 开始 / 停止"},
-        {hkF7_, L"F7 拾取坐标"},
-        {hkF8_, L"F8 立即停止"},
+        {hkF6_, Tr(L"F6 开始 / 停止")},
+        {hkF7_, Tr(L"F7 拾取坐标")},
+        {hkF8_, Tr(L"F8 立即停止")},
     };
     hotkeyHint_.clear();
     bool anyMissing = false;
@@ -1310,9 +1306,9 @@ void App::RegisterHotkeys() {
         hotkeyHint_ += entry.label;
     }
     if (hotkeyHint_.empty()) {
-        hotkeyHint_ = L"全局热键不可用，请使用界面按钮";
+        hotkeyHint_ = Tr(L"全局热键不可用，请使用界面按钮");
     } else if (anyMissing) {
-        hotkeyHint_ += L"（部分热键被占用）";
+        hotkeyHint_ += Tr(L"（部分热键被占用）");
     }
 }
 
@@ -1360,18 +1356,18 @@ void App::StartRun() {
     std::wstring error;
     if (blueprint) {
         if (!ValidateBlueprint(doc_.graph, &error)) {
-            SetStatus(L"无法开始运行，请检查蓝图设置", StatusKind::Error);
+            SetStatus(Tr(L"无法开始运行，请检查蓝图设置"), StatusKind::Error);
             MessageBeep(MB_ICONWARNING);
-            MessageBoxW(hwnd_, error.c_str(), L"无法开始运行", MB_OK | MB_ICONWARNING);
+            MessageBoxW(hwnd_, error.c_str(), Tr(L"无法开始运行"), MB_OK | MB_ICONWARNING);
             UpdateIdleStatus(true);
             return;
         }
         activeGraph_ = doc_.graph;
     } else {
         if (!ValidateSequence(doc_.steps, &error)) {
-            SetStatus(L"无法开始运行，请检查步骤设置", StatusKind::Error);
+            SetStatus(Tr(L"无法开始运行，请检查步骤设置"), StatusKind::Error);
             MessageBeep(MB_ICONWARNING);
-            MessageBoxW(hwnd_, error.c_str(), L"无法开始运行", MB_OK | MB_ICONWARNING);
+            MessageBoxW(hwnd_, error.c_str(), Tr(L"无法开始运行"), MB_OK | MB_ICONWARNING);
             UpdateIdleStatus(true);
             return;
         }
@@ -1389,8 +1385,8 @@ void App::StartRun() {
 
     stopEvent_ = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     if (stopEvent_ == nullptr) {
-        SetStatus(L"无法启动运行（系统资源不足）", StatusKind::Error);
-        MessageBoxW(hwnd_, L"系统资源不足，无法创建运行控制事件。", L"无法开始运行", MB_OK | MB_ICONERROR);
+        SetStatus(Tr(L"无法启动运行（系统资源不足）"), StatusKind::Error);
+        MessageBoxW(hwnd_, Tr(L"系统资源不足，无法创建运行控制事件。"), Tr(L"无法开始运行"), MB_OK | MB_ICONERROR);
         UpdateIdleStatus(true);
         return;
     }
@@ -1403,7 +1399,7 @@ void App::StartRun() {
     runningNodeId_ = -1;
 
     ui::SetButtonKind(btnRun_, ui::ButtonKind::Danger, ui::ButtonIcon::Stop);
-    SetWindowTextW(btnRun_, L"停止运行");
+    SetWindowTextW(btnRun_, Tr(L"停止运行"));
     UpdateControlStates();
     ScheduleSave();
 
@@ -1419,7 +1415,7 @@ void App::StartRun() {
         OnCountdownTimer();
         SetTimer(hwnd_, kTimerCountdown, 100, nullptr);
     } else {
-        SetStatus(L"正在运行…", StatusKind::Running);
+        SetStatus(Tr(L"正在运行…"), StatusKind::Running);
     }
 
     worker_ = std::thread([this, blueprint]() {
@@ -1446,7 +1442,7 @@ void App::StartRun() {
                     &localError);
             }
         } catch (...) {
-            localError = L"运行时发生未预期的错误";
+            localError = Tr(L"运行时发生未预期的错误");
             result = ExecResult::Failed;
         }
         if (result == ExecResult::Failed) {
@@ -1464,7 +1460,7 @@ void App::RequestStop() {
     if (stopEvent_ != nullptr) {
         SetEvent(stopEvent_);
     }
-    SetStatus(L"正在停止…", StatusKind::Warning);
+    SetStatus(Tr(L"正在停止…"), StatusKind::Warning);
     UpdateControlStates();
 }
 
@@ -1475,11 +1471,11 @@ void App::OnCountdownTimer() {
     const ULONGLONG elapsed = GetTickCount64() - countdownStart_;
     const long long remaining = static_cast<long long>(countdownTotalMs_) - static_cast<long long>(elapsed);
     if (remaining > 0) {
-        wchar_t buffer[96]{};
-        swprintf_s(buffer, L"启动倒计时 · %.1f 秒后开始运行", static_cast<double>(remaining) / 1000.0);
-        SetStatus(buffer, StatusKind::Running);
+        const std::wstring text =
+            FormatTr(L"启动倒计时 · %.1f 秒后开始运行", static_cast<double>(remaining) / 1000.0);
+        SetStatus(text, StatusKind::Running);
     } else {
-        SetStatus(L"正在运行…", StatusKind::Running);
+        SetStatus(Tr(L"正在运行…"), StatusKind::Running);
     }
 }
 
@@ -1496,15 +1492,13 @@ void App::OnProgressMessage(int round, int packed) {
     const int execCount = (packed >> 24) & 0xFF;
     const wchar_t* typeName = (originalIndex >= 0 && originalIndex < static_cast<int>(doc_.steps.size()))
                                   ? StepTypeName(doc_.steps[static_cast<size_t>(originalIndex)].type)
-                                  : L"步骤";
-    wchar_t buffer[256]{};
-    if (activeSettings_.loopCount > 0) {
-        swprintf_s(buffer, L"第 %d/%d 轮 · 步骤 %d/%d：%s", round, activeSettings_.loopCount, execIndex + 1, execCount,
-                  typeName);
-    } else {
-        swprintf_s(buffer, L"第 %d 轮 · 步骤 %d/%d：%s", round, execIndex + 1, execCount, typeName);
-    }
-    SetStatus(buffer, StatusKind::Running);
+                                  : Tr(L"步骤");
+    const std::wstring text =
+        activeSettings_.loopCount > 0
+            ? FormatTr(L"第 %d/%d 轮 · 步骤 %d/%d：%ls", round, activeSettings_.loopCount, execIndex + 1, execCount,
+                       typeName)
+            : FormatTr(L"第 %d 轮 · 步骤 %d/%d：%ls", round, execIndex + 1, execCount, typeName);
+    SetStatus(text, StatusKind::Running);
 }
 
 void App::OnBlueprintProgressMessage(int round, int nodeId) {
@@ -1522,14 +1516,12 @@ void App::OnBlueprintProgressMessage(int round, int nodeId) {
         }
     }
     const BlueprintNode* node = FindNode(activeGraph_, nodeId);
-    const std::wstring title = node != nullptr ? NodeDisplayTitle(*node) : L"节点";
-    wchar_t buffer[256]{};
-    if (activeSettings_.loopCount > 0) {
-        swprintf_s(buffer, L"第 %d/%d 轮 · 节点 #%d：%s", round, activeSettings_.loopCount, nodeId, title.c_str());
-    } else {
-        swprintf_s(buffer, L"第 %d 轮 · 节点 #%d：%s", round, nodeId, title.c_str());
-    }
-    SetStatus(buffer, StatusKind::Running);
+    const std::wstring title = node != nullptr ? NodeDisplayTitle(*node) : Tr(L"节点");
+    const std::wstring text =
+        activeSettings_.loopCount > 0
+            ? FormatTr(L"第 %d/%d 轮 · 节点 #%d：%ls", round, activeSettings_.loopCount, nodeId, title.c_str())
+            : FormatTr(L"第 %d 轮 · 节点 #%d：%ls", round, nodeId, title.c_str());
+    SetStatus(text, StatusKind::Running);
 }
 
 void App::OnRunDone(ExecResult result) {
@@ -1554,7 +1546,7 @@ void App::OnRunDone(ExecResult result) {
     minimizedByRun_ = false;
 
     ui::SetButtonKind(btnRun_, ui::ButtonKind::Primary, ui::ButtonIcon::Play);
-    SetWindowTextW(btnRun_, L"开始运行");
+    SetWindowTextW(btnRun_, Tr(L"开始运行"));
     UpdateControlStates();
 
     if (wasMinimized) {
@@ -1566,15 +1558,15 @@ void App::OnRunDone(ExecResult result) {
 
     switch (result) {
         case ExecResult::Completed:
-            SetStatus(L"运行完成 · 共 " + std::to_wstring(totalLoops) + L" 轮", StatusKind::Success);
+            SetStatus(FormatTr(L"运行完成 · 共 %d 轮", totalLoops), StatusKind::Success);
             break;
         case ExecResult::Stopped:
-            SetStatus(L"已停止运行", StatusKind::Neutral);
+            SetStatus(Tr(L"已停止运行"), StatusKind::Neutral);
             break;
         case ExecResult::Failed:
         default:
-            SetStatus(L"运行出错，已停止", StatusKind::Error);
-            MessageBoxW(hwnd_, runError_.empty() ? L"执行过程中发生未知错误。" : runError_.c_str(), L"运行出错",
+            SetStatus(Tr(L"运行出错，已停止"), StatusKind::Error);
+            MessageBoxW(hwnd_, runError_.empty() ? Tr(L"执行过程中发生未知错误。") : runError_.c_str(), Tr(L"运行出错"),
                         MB_OK | MB_ICONERROR);
             break;
     }
@@ -1674,8 +1666,9 @@ void App::PaintNavBar(Gdiplus::Graphics& g, int width) {
     const RECT brandRect{brandX, S(9), brandX + S(96), S(37)};
     DrawGpText(g, L"ClickFlow", *fNavBold_, brandRect, Gdiplus::Color(0x0F, 0x17, 0x2A), Gdiplus::StringAlignmentNear,
                Gdiplus::StringAlignmentCenter);
-    const RECT cnRect{brandX + static_cast<int>(brandBounds.Width), S(11), brandX + static_cast<int>(brandBounds.Width) + S(64), S(37)};
-    DrawGpText(g, L"连点器", *fSmall_, cnRect, kColorSecondary, Gdiplus::StringAlignmentNear,
+    const int subLeft = brandX + static_cast<int>(brandBounds.Width) + S(3);
+    const RECT cnRect{subLeft, S(11), S(154), S(37)};
+    DrawGpText(g, Tr(L"连点器"), *fSmall_, cnRect, kColorSecondary, Gdiplus::StringAlignmentNear,
                Gdiplus::StringAlignmentCenter);
 
     // Navigation items.
@@ -1691,7 +1684,7 @@ void App::PaintNavBar(Gdiplus::Graphics& g, int width) {
         if (kNavHasMenu[i]) {
             textRect.right -= S(14);
         }
-        DrawGpText(g, kNavLabels[i], font, textRect, color, Gdiplus::StringAlignmentCenter,
+        DrawGpText(g, Tr(kNavLabels[i]), font, textRect, color, Gdiplus::StringAlignmentCenter,
                    Gdiplus::StringAlignmentCenter);
         if (kNavHasMenu[i]) {
             const float cx = static_cast<float>(item.right) - Sf(14.0f);
@@ -1798,17 +1791,17 @@ void App::PaintCards(Gdiplus::Graphics& g) {
     DrawCard(g, bottomCard, radius, S(1));
 
     // ---- Left card titles ------------------------------------------------
-    DrawGpText(g, L"步骤序列", *fCardTitle_, Px(m_.leftTitle), kColorText);
+    DrawGpText(g, Tr(L"步骤序列"), *fCardTitle_, Px(m_.leftTitle), kColorText);
     DrawGpText(g, CountLabelText(), *fSmall_, Px(m_.leftCount), kColorSecondary, Gdiplus::StringAlignmentFar);
 
     // ---- Right card text -------------------------------------------------
     const bool active = selectedIndex_ >= 0 && selectedIndex_ < static_cast<int>(doc_.steps.size());
     const StepType type = active ? doc_.steps[static_cast<size_t>(selectedIndex_)].type : StepType::LeftClick;
 
-    DrawGpText(g, L"步骤设置", *fCardTitle_, Px(m_.rightTitle), kColorText);
-    DrawGpText(g, active ? L"修改会立即生效，并自动保存" : L"添加或选择步骤后，可在此编辑参数", *fSmall_,
+    DrawGpText(g, Tr(L"步骤设置"), *fCardTitle_, Px(m_.rightTitle), kColorText);
+    DrawGpText(g, active ? Tr(L"修改会立即生效，并自动保存") : Tr(L"添加或选择步骤后，可在此编辑参数"), *fSmall_,
                Px(m_.editorHint), kColorMuted);
-    DrawGpText(g, L"步骤类型", *fSmall_, Px(m_.typeLabel), active ? kColorSecondary : kColorMuted);
+    DrawGpText(g, Tr(L"步骤类型"), *fSmall_, Px(m_.typeLabel), active ? kColorSecondary : kColorMuted);
 
     if (active) {
         switch (type) {
@@ -1816,44 +1809,44 @@ void App::PaintCards(Gdiplus::Graphics& g) {
             case StepType::DoubleClick:
             case StepType::RightClick:
             case StepType::Move: {
-                DrawGpText(g, L"X 坐标", *fSmall_, Px(m_.lblX), kColorSecondary);
-                DrawGpText(g, L"Y 坐标", *fSmall_, Px(m_.lblY), kColorSecondary);
-                DrawGpText(g, L"提示：按 F7 或点击「拾取坐标」记录鼠标位置", *fSmall_, Px(m_.hint1), kColorMuted);
+                DrawGpText(g, Tr(L"X 坐标"), *fSmall_, Px(m_.lblX), kColorSecondary);
+                DrawGpText(g, Tr(L"Y 坐标"), *fSmall_, Px(m_.lblY), kColorSecondary);
+                DrawGpText(g, Tr(L"提示：按 F7 或点击「拾取坐标」记录鼠标位置"), *fSmall_, Px(m_.hint1), kColorMuted);
                 break;
             }
             case StepType::KeyPress: {
-                DrawGpText(g, L"按键 / 组合键", *fSmall_, Px(m_.lblParam), kColorSecondary);
-                DrawGpText(g, L"示例：Enter、Space、A、Ctrl+C、Alt+Tab、F5", *fSmall_, Px(m_.hint1), kColorMuted);
-                DrawGpText(g, L"支持 Ctrl / Alt / Shift / Win 组合与 F1–F24 功能键", *fSmall_, Px(m_.hint2),
+                DrawGpText(g, Tr(L"按键 / 组合键"), *fSmall_, Px(m_.lblParam), kColorSecondary);
+                DrawGpText(g, Tr(L"示例：Enter、Space、A、Ctrl+C、Alt+Tab、F5"), *fSmall_, Px(m_.hint1), kColorMuted);
+                DrawGpText(g, Tr(L"支持 Ctrl / Alt / Shift / Win 组合与 F1–F24 功能键"), *fSmall_, Px(m_.hint2),
                            kColorMuted);
                 break;
             }
             case StepType::TextInput: {
-                DrawGpText(g, L"文本内容", *fSmall_, Px(m_.lblParam), kColorSecondary);
-                DrawGpText(g, L"支持中文、符号与 Emoji，将逐字符输入到当前焦点窗口", *fSmall_, Px(m_.hint1),
+                DrawGpText(g, Tr(L"文本内容"), *fSmall_, Px(m_.lblParam), kColorSecondary);
+                DrawGpText(g, Tr(L"支持中文、符号与 Emoji，将逐字符输入到当前焦点窗口"), *fSmall_, Px(m_.hint1),
                            kColorMuted);
-                DrawGpText(g, L"最多 512 个字符，空格会按原样输入", *fSmall_, Px(m_.hint2), kColorMuted);
+                DrawGpText(g, Tr(L"最多 512 个字符，空格会按原样输入"), *fSmall_, Px(m_.hint2), kColorMuted);
                 break;
             }
             case StepType::Delay: {
-                DrawGpText(g, L"等待时长（毫秒）", *fSmall_, Px(m_.lblParam), kColorSecondary);
-                DrawGpText(g, L"执行到此步骤时会暂停指定时长", *fSmall_, Px(m_.hint1), kColorMuted);
-                DrawGpText(g, L"到时后继续下一步，可按 F6 或 F8 立即停止", *fSmall_, Px(m_.hint2), kColorMuted);
+                DrawGpText(g, Tr(L"等待时长（毫秒）"), *fSmall_, Px(m_.lblParam), kColorSecondary);
+                DrawGpText(g, Tr(L"执行到此步骤时会暂停指定时长"), *fSmall_, Px(m_.hint1), kColorMuted);
+                DrawGpText(g, Tr(L"到时后继续下一步，可按 F6 或 F8 立即停止"), *fSmall_, Px(m_.hint2), kColorMuted);
                 break;
             }
             default:
                 break;
         }
         if (type != StepType::Delay) {
-            DrawGpText(g, L"完成后再等待（毫秒）", *fSmall_, Px(m_.lblWait), kColorSecondary);
+            DrawGpText(g, Tr(L"完成后再等待（毫秒）"), *fSmall_, Px(m_.lblWait), kColorSecondary);
         }
     }
 
     // ---- Bottom card labels ---------------------------------------------
-    DrawGpText(g, L"循环次数", *fSmall_, Px(m_.lblLoopCount), kColorSecondary);
-    DrawGpText(g, L"0 = 无限", *fSmall_, Px(m_.lblInfinite), kColorMuted);
-    DrawGpText(g, L"循环间隔 (ms)", *fSmall_, Px(m_.lblLoopInterval), kColorSecondary);
-    DrawGpText(g, L"启动延时 (s)", *fSmall_, Px(m_.lblStartDelay), kColorSecondary);
+    DrawGpText(g, Tr(L"循环次数"), *fSmall_, Px(m_.lblLoopCount), kColorSecondary);
+    DrawGpText(g, Tr(L"0 = 无限"), *fSmall_, Px(m_.lblInfinite), kColorMuted);
+    DrawGpText(g, Tr(L"循环间隔 (ms)"), *fSmall_, Px(m_.lblLoopInterval), kColorSecondary);
+    DrawGpText(g, Tr(L"启动延时 (s)"), *fSmall_, Px(m_.lblStartDelay), kColorSecondary);
 }
 
 void App::PaintFieldFrames(Gdiplus::Graphics& g) {
@@ -1897,14 +1890,14 @@ void App::PaintPreview(Gdiplus::Graphics& g) {
     RECT borderRect{box.left, box.top, box.right - 1, box.bottom - 1};
     StrokeRoundRect(g, borderRect, Sf(8.0f), kColorPreviewBorder, 1.0f);
 
-    DrawGpText(g, L"执行预览", *fSmallBold_, Px(m_.previewTitle), kColorSecondary);
+    DrawGpText(g, Tr(L"执行预览"), *fSmallBold_, Px(m_.previewTitle), kColorSecondary);
 
     const bool active = selectedIndex_ >= 0 && selectedIndex_ < static_cast<int>(doc_.steps.size());
     std::wstring preview;
     if (active) {
         preview = FormatStepPreview(doc_.steps[static_cast<size_t>(selectedIndex_)]);
     } else {
-        preview = L"添加步骤后，这里会显示该步骤的执行说明。";
+        preview = Tr(L"添加步骤后，这里会显示该步骤的执行说明。");
     }
     DrawGpText(g, preview, *fPreview_, Px(m_.previewText), kColorTextSoft, Gdiplus::StringAlignmentNear,
                Gdiplus::StringAlignmentNear, true, 2);
@@ -1953,16 +1946,16 @@ void App::PaintEmptyList(HWND list) {
     HFONT oldFont = static_cast<HFONT>(SelectObject(dc, gdiBold_));
     SetTextColor(dc, RGB(0x64, 0x74, 0x8B));
     RECT line1{rc.left + S(16), centerY - S(40), rc.right - S(16), centerY - S(16)};
-    DrawTextW(dc, L"还没有步骤", -1, &line1, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    DrawTextW(dc, Tr(L"还没有步骤"), -1, &line1, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
 
     SelectObject(dc, gdiBody_);
     SetTextColor(dc, RGB(0x8A, 0x98, 0xAD));
     RECT line2{rc.left + S(16), centerY - S(12), rc.right - S(16), centerY + S(10)};
-    DrawTextW(dc, L"点击下方「添加步骤」创建第一步", -1, &line2, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    DrawTextW(dc, Tr(L"点击下方「添加步骤」创建第一步"), -1, &line2, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
 
     SetTextColor(dc, RGB(0xA0, 0xAE, 0xC0));
     RECT line3{rc.left + S(16), centerY + S(14), rc.right - S(16), centerY + S(36)};
-    DrawTextW(dc, L"支持点击、移动、按键、文本与延时，可按顺序循环执行", -1, &line3,
+    DrawTextW(dc, Tr(L"支持点击、移动、按键、文本与延时，可按顺序循环执行"), -1, &line3,
               DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
 
     SelectObject(dc, oldFont);
@@ -2428,6 +2421,13 @@ LRESULT App::HandleMessage(UINT msg, WPARAM wParam, LPARAM lParam) {
             }
             break;
         }
+
+        case WM_KEYDOWN:
+            if (wParam == VK_F1 && !running_ && !stopping_) {
+                ShowHelpDialog();
+                return 0;
+            }
+            break;
 
         case WM_COMMAND:
             return OnCommand(wParam, lParam);

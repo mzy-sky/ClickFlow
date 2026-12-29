@@ -4,6 +4,7 @@
 #include <cwctype>
 
 #include "config.h"
+#include "i18n.h"
 
 namespace clickflow {
 
@@ -61,7 +62,7 @@ bool ValidateRectCoords(const BlueprintNode& node, std::wstring* error) {
     for (int value : values) {
         if (value < -kMaxCoordAbs || value > kMaxCoordAbs) {
             if (error) {
-                *error = L"矩形坐标超出允许范围（±" + std::to_wstring(kMaxCoordAbs) + L"）";
+                *error = FormatTr(L"矩形坐标超出允许范围（±%d）", kMaxCoordAbs);
             }
             return false;
         }
@@ -82,64 +83,64 @@ std::wstring RectSummary(const BlueprintNode& node) {
 const wchar_t* ScriptKindName(ScriptKind kind) {
     switch (kind) {
         case ScriptKind::Blueprint:
-            return L"规则蓝图";
+            return Tr(L"规则蓝图");
         case ScriptKind::Script:
         default:
-            return L"顺序脚本";
+            return Tr(L"顺序脚本");
     }
 }
 
 const wchar_t* ScriptKindHint(ScriptKind kind) {
     switch (kind) {
         case ScriptKind::Blueprint:
-            return L"规则化自动脚本 · 节点图与条件分支";
+            return Tr(L"规则化自动脚本 · 节点图与条件分支");
         case ScriptKind::Script:
         default:
-            return L"多步骤按序循环自动化";
+            return Tr(L"多步骤按序循环自动化");
     }
 }
 
 const wchar_t* NodeTypeName(NodeType type) {
     switch (type) {
         case NodeType::Start:
-            return L"开始";
+            return Tr(L"开始");
         case NodeType::Action:
-            return L"动作";
+            return Tr(L"动作");
         case NodeType::Condition:
-            return L"判断";
+            return Tr(L"判断");
         case NodeType::StateDetect:
-            return L"状态检测";
+            return Tr(L"状态检测");
         case NodeType::Broadcast:
-            return L"广播";
+            return Tr(L"广播");
         case NodeType::WaitBroadcast:
-            return L"等待广播";
+            return Tr(L"等待广播");
         case NodeType::SetVariable:
-            return L"设置变量";
+            return Tr(L"设置变量");
         case NodeType::End:
-            return L"结束";
+            return Tr(L"结束");
         default:
-            return L"未知";
+            return Tr(L"未知");
     }
 }
 
 const wchar_t* NodeTypeDescription(NodeType type) {
     switch (type) {
         case NodeType::Start:
-            return L"每轮执行的起点，只能有一个开始节点。";
+            return Tr(L"每轮执行的起点，只能有一个开始节点。");
         case NodeType::Action:
-            return L"执行一个鼠标、键盘或延时动作，完成后沿「下一步」继续。";
+            return Tr(L"执行一个鼠标、键盘或延时动作，完成后沿「下一步」继续。");
         case NodeType::Condition:
-            return L"按预设条件判断，成立走「成立」分支，不成立走「不成立」分支。";
+            return Tr(L"按预设条件判断，成立走「成立」分支，不成立走「不成立」分支。");
         case NodeType::StateDetect:
-            return L"检测系统状态（像素颜色、窗口标题、进程等），匹配走「匹配」，否则走「不匹配」。";
+            return Tr(L"检测系统状态（像素颜色、窗口标题、进程等），匹配走「匹配」，否则走「不匹配」。");
         case NodeType::Broadcast:
-            return L"发布一个命名信号（可附带文本），本次运行中后续节点可检测或等待它。";
+            return Tr(L"发布一个命名信号（可附带文本），本次运行中后续节点可检测或等待它。");
         case NodeType::WaitBroadcast:
-            return L"等待命名广播出现；收到走「收到」，超时走「超时」。";
+            return Tr(L"等待命名广播出现；收到走「收到」，超时走「超时」。");
         case NodeType::SetVariable:
-            return L"对脚本变量做赋值、加或减，供判断节点比较。";
+            return Tr(L"对脚本变量做赋值、加或减，供判断节点比较。");
         case NodeType::End:
-            return L"结束本轮执行，等待下一轮或运行结束。";
+            return Tr(L"结束本轮执行，等待下一轮或运行结束。");
         default:
             return L"";
     }
@@ -148,32 +149,32 @@ const wchar_t* NodeTypeDescription(NodeType type) {
 const wchar_t* ConditionKindName(ConditionKind kind) {
     switch (kind) {
         case ConditionKind::VariableCompare:
-            return L"变量比较";
+            return Tr(L"变量比较");
         case ConditionKind::TimeBetween:
-            return L"时间范围";
+            return Tr(L"时间范围");
         case ConditionKind::SignalReceived:
-            return L"已收到广播";
+            return Tr(L"已收到广播");
         case ConditionKind::KeyDown:
-            return L"按键是否按下";
+            return Tr(L"按键是否按下");
         case ConditionKind::MouseInRect:
-            return L"鼠标在矩形内";
+            return Tr(L"鼠标在矩形内");
         default:
-            return L"未知条件";
+            return Tr(L"未知条件");
     }
 }
 
 const wchar_t* ConditionKindHint(ConditionKind kind) {
     switch (kind) {
         case ConditionKind::VariableCompare:
-            return L"比较脚本变量与指定数值";
+            return Tr(L"比较脚本变量与指定数值");
         case ConditionKind::TimeBetween:
-            return L"当前本地时间是否在起止时间之间（支持跨午夜）";
+            return Tr(L"当前本地时间是否在起止时间之间（支持跨午夜）");
         case ConditionKind::SignalReceived:
-            return L"本次运行中是否已广播过指定信号";
+            return Tr(L"本次运行中是否已广播过指定信号");
         case ConditionKind::KeyDown:
-            return L"指定按键当前是否处于按下状态";
+            return Tr(L"指定按键当前是否处于按下状态");
         case ConditionKind::MouseInRect:
-            return L"鼠标是否位于屏幕矩形区域内（含边界）";
+            return Tr(L"鼠标是否位于屏幕矩形区域内（含边界）");
         default:
             return L"";
     }
@@ -182,28 +183,28 @@ const wchar_t* ConditionKindHint(ConditionKind kind) {
 const wchar_t* DetectKindName(DetectKind kind) {
     switch (kind) {
         case DetectKind::PixelColor:
-            return L"像素颜色";
+            return Tr(L"像素颜色");
         case DetectKind::ForegroundWindowTitle:
-            return L"前台窗口标题";
+            return Tr(L"前台窗口标题");
         case DetectKind::WindowExists:
-            return L"窗口是否存在";
+            return Tr(L"窗口是否存在");
         case DetectKind::ProcessRunning:
-            return L"进程是否运行";
+            return Tr(L"进程是否运行");
         default:
-            return L"未知检测";
+            return Tr(L"未知检测");
     }
 }
 
 const wchar_t* DetectKindHint(DetectKind kind) {
     switch (kind) {
         case DetectKind::PixelColor:
-            return L"读取屏幕坐标处的像素颜色，与目标色在容差内视为匹配";
+            return Tr(L"读取屏幕坐标处的像素颜色，与目标色在容差内视为匹配");
         case DetectKind::ForegroundWindowTitle:
-            return L"当前前台窗口标题包含指定文本（不区分英文大小写）";
+            return Tr(L"当前前台窗口标题包含指定文本（不区分英文大小写）");
         case DetectKind::WindowExists:
-            return L"任意顶层窗口标题包含指定文本";
+            return Tr(L"任意顶层窗口标题包含指定文本");
         case DetectKind::ProcessRunning:
-            return L"存在进程名包含指定文本的进程（可省略 .exe）";
+            return Tr(L"存在进程名包含指定文本的进程（可省略 .exe）");
         default:
             return L"";
     }
@@ -212,19 +213,19 @@ const wchar_t* DetectKindHint(DetectKind kind) {
 const wchar_t* CompareOpName(CompareOp op) {
     switch (op) {
         case CompareOp::Eq:
-            return L"等于 (==)";
+            return Tr(L"等于 (==)");
         case CompareOp::Ne:
-            return L"不等于 (!=)";
+            return Tr(L"不等于 (!=)");
         case CompareOp::Gt:
-            return L"大于 (>)";
+            return Tr(L"大于 (>)");
         case CompareOp::Lt:
-            return L"小于 (<)";
+            return Tr(L"小于 (<)");
         case CompareOp::Ge:
-            return L"大于等于 (>=)";
+            return Tr(L"大于等于 (>=)");
         case CompareOp::Le:
-            return L"小于等于 (<=)";
+            return Tr(L"小于等于 (<=)");
         default:
-            return L"等于 (==)";
+            return Tr(L"等于 (==)");
     }
 }
 
@@ -250,13 +251,13 @@ const wchar_t* CompareOpSymbol(CompareOp op) {
 const wchar_t* VarOpName(VarOp op) {
     switch (op) {
         case VarOp::Assign:
-            return L"设为 (=)";
+            return Tr(L"设为 (=)");
         case VarOp::Add:
-            return L"加上 (+=)";
+            return Tr(L"加上 (+=)");
         case VarOp::Sub:
-            return L"减去 (-=)";
+            return Tr(L"减去 (-=)");
         default:
-            return L"设为 (=)";
+            return Tr(L"设为 (=)");
     }
 }
 
@@ -309,15 +310,15 @@ int NodeOutputCount(NodeType type) {
 const wchar_t* NodeOutputLabel(NodeType type, int port) {
     switch (type) {
         case NodeType::Condition:
-            return port == 0 ? L"成立" : L"不成立";
+            return port == 0 ? Tr(L"成立") : Tr(L"不成立");
         case NodeType::StateDetect:
-            return port == 0 ? L"匹配" : L"不匹配";
+            return port == 0 ? Tr(L"匹配") : Tr(L"不匹配");
         case NodeType::WaitBroadcast:
-            return port == 0 ? L"收到" : L"超时";
+            return port == 0 ? Tr(L"收到") : Tr(L"超时");
         case NodeType::End:
             return L"";
         default:
-            return port == 0 ? L"下一步" : L"";
+            return port == 0 ? Tr(L"下一步") : L"";
     }
 }
 
@@ -370,7 +371,7 @@ BlueprintNode MakeNode(NodeType type, int id, int x, int y) {
             break;
         case NodeType::Condition:
             node.condKind = ConditionKind::VariableCompare;
-            node.condVar = L"计数";
+            node.condVar = Tr(L"计数");
             node.condOp = CompareOp::Ge;
             node.condValue = 1;
             break;
@@ -380,16 +381,16 @@ BlueprintNode MakeNode(NodeType type, int id, int x, int y) {
             node.detColor = L"#FFFFFF";
             break;
         case NodeType::Broadcast:
-            node.sigName = L"信号1";
+            node.sigName = Tr(L"信号1");
             node.sigPayload.clear();
             break;
         case NodeType::WaitBroadcast:
-            node.sigName = L"信号1";
+            node.sigName = Tr(L"信号1");
             node.sigTimeoutMs = 5000;
             node.sigLatch = true;
             break;
         case NodeType::SetVariable:
-            node.varName = L"计数";
+            node.varName = Tr(L"计数");
             node.varOp = VarOp::Add;
             node.varValue = 1;
             break;
@@ -415,7 +416,7 @@ ScriptDocument MakeDefaultDocument(ScriptKind kind, const AppPreferences& prefs)
 
 ScriptDocument MakeSampleBlueprint(const AppPreferences& prefs) {
     ScriptDocument doc = MakeDefaultDocument(ScriptKind::Blueprint, prefs);
-    doc.name = L"示例蓝图";
+    doc.name = Tr(L"示例蓝图");
     doc.loopCount = 3;
     doc.loopIntervalMs = 200;
     doc.startDelaySec = 1;
@@ -427,21 +428,21 @@ ScriptDocument MakeSampleBlueprint(const AppPreferences& prefs) {
     g.nodes.push_back(MakeNode(NodeType::Start, 1, 30, 200));
 
     BlueprintNode setVar = MakeNode(NodeType::SetVariable, 2, 250, 200);
-    setVar.varName = L"轮次计数";
+    setVar.varName = Tr(L"轮次计数");
     setVar.varOp = VarOp::Add;
     setVar.varValue = 1;
     g.nodes.push_back(setVar);
 
     BlueprintNode cond = MakeNode(NodeType::Condition, 3, 470, 200);
     cond.condKind = ConditionKind::VariableCompare;
-    cond.condVar = L"轮次计数";
+    cond.condVar = Tr(L"轮次计数");
     cond.condOp = CompareOp::Ge;
     cond.condValue = 2;
     g.nodes.push_back(cond);
 
     BlueprintNode broadcast = MakeNode(NodeType::Broadcast, 4, 720, 90);
-    broadcast.sigName = L"完成两轮";
-    broadcast.sigPayload = L"轮次计数达到 2";
+    broadcast.sigName = Tr(L"完成两轮");
+    broadcast.sigPayload = Tr(L"轮次计数达到 2");
     g.nodes.push_back(broadcast);
 
     BlueprintNode delayFalse = MakeNode(NodeType::Action, 5, 720, 320);
@@ -451,7 +452,7 @@ ScriptDocument MakeSampleBlueprint(const AppPreferences& prefs) {
     g.nodes.push_back(delayFalse);
 
     BlueprintNode wait = MakeNode(NodeType::WaitBroadcast, 6, 970, 90);
-    wait.sigName = L"完成两轮";
+    wait.sigName = Tr(L"完成两轮");
     wait.sigTimeoutMs = 500;
     wait.sigLatch = true;
     g.nodes.push_back(wait);
@@ -666,13 +667,13 @@ std::wstring NodeDisplayTitle(const BlueprintNode& node) {
 std::wstring NodeSummary(const BlueprintNode& node) {
     switch (node.type) {
         case NodeType::Start:
-            return L"每轮从这里开始";
+            return Tr(L"每轮从这里开始");
         case NodeType::End:
-            return L"结束本轮执行";
+            return Tr(L"结束本轮执行");
         case NodeType::Action: {
             std::wstring text = FormatStepParameter(node.action);
             if (node.action.type != StepType::Delay && node.action.waitAfterMs > 0) {
-                text += L" · 后等 " + FormatInt(node.action.waitAfterMs) + L" ms";
+                text += FormatTr(L" · 后等 %d ms", node.action.waitAfterMs);
             }
             return text;
         }
@@ -683,9 +684,9 @@ std::wstring NodeSummary(const BlueprintNode& node) {
                 case ConditionKind::TimeBetween:
                     return node.condTimeStart + L" – " + node.condTimeEnd;
                 case ConditionKind::SignalReceived:
-                    return L"已广播：" + node.condSignal;
+                    return FormatTr(L"已广播：%ls", node.condSignal.c_str());
                 case ConditionKind::KeyDown:
-                    return L"按下 " + node.condKey;
+                    return FormatTr(L"按下 %ls", node.condKey.c_str());
                 case ConditionKind::MouseInRect:
                     return RectSummary(node);
                 default:
@@ -697,27 +698,27 @@ std::wstring NodeSummary(const BlueprintNode& node) {
                     return L"(" + FormatInt(node.detX) + L", " + FormatInt(node.detY) + L") " + node.detColor +
                            L" ±" + FormatInt(node.detTolerance);
                 case DetectKind::ForegroundWindowTitle:
-                    return L"标题包含：" + node.detText;
+                    return FormatTr(L"标题包含：%ls", node.detText.c_str());
                 case DetectKind::WindowExists:
-                    return L"窗口包含：" + node.detText;
+                    return FormatTr(L"窗口包含：%ls", node.detText.c_str());
                 case DetectKind::ProcessRunning:
-                    return L"进程：" + node.detText;
+                    return FormatTr(L"进程：%ls", node.detText.c_str());
                 default:
                     return L"";
             }
         case NodeType::Broadcast: {
-            std::wstring text = L"信号：" + node.sigName;
+            std::wstring text = FormatTr(L"信号：%ls", node.sigName.c_str());
             if (!node.sigPayload.empty()) {
                 text += L" · " + node.sigPayload;
             }
             return text;
         }
         case NodeType::WaitBroadcast: {
-            std::wstring text = L"信号：" + node.sigName;
+            std::wstring text = FormatTr(L"信号：%ls", node.sigName.c_str());
             if (node.sigLatch) {
-                text += L" · 已广播可通过";
+                text += Tr(L" · 已广播可通过");
             }
-            text += node.sigTimeoutMs > 0 ? (L" · 超时 " + FormatInt(node.sigTimeoutMs) + L" ms") : L" · 不超时";
+            text += node.sigTimeoutMs > 0 ? FormatTr(L" · 超时 %d ms", node.sigTimeoutMs) : std::wstring(Tr(L" · 不超时"));
             return text;
         }
         case NodeType::SetVariable:
@@ -728,7 +729,7 @@ std::wstring NodeSummary(const BlueprintNode& node) {
 }
 
 std::wstring FormatBlueprintStats(const BlueprintGraph& graph) {
-    return L"节点 " + std::to_wstring(graph.nodes.size()) + L" · 连线 " + std::to_wstring(graph.links.size());
+    return FormatTr(L"节点 %d · 连线 %d", static_cast<int>(graph.nodes.size()), static_cast<int>(graph.links.size()));
 }
 
 // ---------------------------------------------------------------------------
@@ -800,13 +801,13 @@ bool ParseHexColor(const std::wstring& text, COLORREF& out) {
 bool ValidateNode(const BlueprintNode& node, std::wstring* error) {
     auto fail = [&](const std::wstring& detail) {
         if (error) {
-            *error = L"节点 #" + std::to_wstring(node.id) + L"（" + NodeTypeName(node.type) + L"）：" + detail;
+            *error = FormatTr(L"节点 #%d（%ls）：%ls", node.id, NodeTypeName(node.type), detail.c_str());
         }
         return false;
     };
 
     if (!IsValidNodeType(static_cast<int>(node.type))) {
-        return fail(L"节点类型无效");
+        return fail(Tr(L"节点类型无效"));
     }
     switch (node.type) {
         case NodeType::Start:
@@ -823,20 +824,20 @@ bool ValidateNode(const BlueprintNode& node, std::wstring* error) {
             switch (node.condKind) {
                 case ConditionKind::VariableCompare:
                     if (TrimWhitespace(node.condVar).empty()) {
-                        return fail(L"请填写要比较的变量名");
+                        return fail(Tr(L"请填写要比较的变量名"));
                     }
                     return true;
                 case ConditionKind::TimeBetween: {
                     int start = 0;
                     int end = 0;
                     if (!ParseClockTime(node.condTimeStart, start) || !ParseClockTime(node.condTimeEnd, end)) {
-                        return fail(L"时间格式应为 HH:MM 或 HH:MM:SS（例如 09:00）");
+                        return fail(Tr(L"时间格式应为 HH:MM 或 HH:MM:SS（例如 09:00）"));
                     }
                     return true;
                 }
                 case ConditionKind::SignalReceived:
                     if (TrimWhitespace(node.condSignal).empty()) {
-                        return fail(L"请填写要检测的广播信号名");
+                        return fail(Tr(L"请填写要检测的广播信号名"));
                     }
                     return true;
                 case ConditionKind::KeyDown: {
@@ -846,7 +847,7 @@ bool ValidateNode(const BlueprintNode& node, std::wstring* error) {
                     KeyCombo combo{};
                     std::wstring keyError;
                     if (!ParseKeyCombo(node.condKey, combo, &keyError)) {
-                        return fail(L"按键格式无效，" + keyError);
+                        return fail(FormatTr(L"按键格式无效，%ls", keyError.c_str()));
                     }
                     return true;
                 }
@@ -858,61 +859,61 @@ bool ValidateNode(const BlueprintNode& node, std::wstring* error) {
                     return true;
                 }
                 default:
-                    return fail(L"条件类型无效");
+                    return fail(Tr(L"条件类型无效"));
             }
         case NodeType::StateDetect:
             switch (node.detectKind) {
                 case DetectKind::PixelColor: {
                     if (node.detX < -kMaxCoordAbs || node.detX > kMaxCoordAbs || node.detY < -kMaxCoordAbs ||
                         node.detY > kMaxCoordAbs) {
-                        return fail(L"像素坐标超出允许范围（±" + std::to_wstring(kMaxCoordAbs) + L"）");
+                        return fail(FormatTr(L"像素坐标超出允许范围（±%d）", kMaxCoordAbs));
                     }
                     COLORREF color = 0;
                     if (!ParseHexColor(node.detColor, color)) {
-                        return fail(L"颜色格式应为 #RRGGBB（例如 #FF8800）");
+                        return fail(Tr(L"颜色格式应为 #RRGGBB（例如 #FF8800）"));
                     }
                     if (node.detTolerance < 0 || node.detTolerance > 255) {
-                        return fail(L"颜色容差应在 0–255 之间");
+                        return fail(Tr(L"颜色容差应在 0–255 之间"));
                     }
                     return true;
                 }
                 case DetectKind::ForegroundWindowTitle:
                 case DetectKind::WindowExists:
                     if (TrimWhitespace(node.detText).empty()) {
-                        return fail(L"请填写窗口标题要包含的文本");
+                        return fail(Tr(L"请填写窗口标题要包含的文本"));
                     }
                     return true;
                 case DetectKind::ProcessRunning:
                     if (TrimWhitespace(node.detText).empty()) {
-                        return fail(L"请填写进程名（例如 notepad 或 notepad.exe）");
+                        return fail(Tr(L"请填写进程名（例如 notepad 或 notepad.exe）"));
                     }
                     return true;
                 default:
-                    return fail(L"检测类型无效");
+                    return fail(Tr(L"检测类型无效"));
             }
         case NodeType::Broadcast:
             if (TrimWhitespace(node.sigName).empty()) {
-                return fail(L"请填写广播信号名");
+                return fail(Tr(L"请填写广播信号名"));
             }
             return true;
         case NodeType::WaitBroadcast:
             if (TrimWhitespace(node.sigName).empty()) {
-                return fail(L"请填写要等待的广播信号名");
+                return fail(Tr(L"请填写要等待的广播信号名"));
             }
             if (node.sigTimeoutMs < 0 || node.sigTimeoutMs > kMaxWaitMs) {
-                return fail(L"超时时间应在 0–" + std::to_wstring(kMaxWaitMs) + L" ms 之间");
+                return fail(FormatTr(L"超时时间应在 0–%d ms 之间", kMaxWaitMs));
             }
             return true;
         case NodeType::SetVariable:
             if (TrimWhitespace(node.varName).empty()) {
-                return fail(L"请填写变量名");
+                return fail(Tr(L"请填写变量名"));
             }
             if (node.varValue < -kMaxVarValue || node.varValue > kMaxVarValue) {
-                return fail(L"变量数值超出允许范围（±" + std::to_wstring(kMaxVarValue) + L"）");
+                return fail(FormatTr(L"变量数值超出允许范围（±%d）", kMaxVarValue));
             }
             return true;
         default:
-            return fail(L"节点类型无效");
+            return fail(Tr(L"节点类型无效"));
     }
 }
 
@@ -926,12 +927,12 @@ bool ValidateBlueprint(const BlueprintGraph& graph, std::wstring* error) {
 
     if (graph.nodes.empty()) {
         if (error) {
-            *error = L"蓝图是空的，请先添加「开始」节点并连接其他节点。";
+            *error = Tr(L"蓝图是空的，请先添加「开始」节点并连接其他节点。");
         }
         return false;
     }
     if (graph.nodes.size() > static_cast<size_t>(kMaxNodes)) {
-        return fail(L"节点数量超过上限（最多 " + std::to_wstring(kMaxNodes) + L" 个）。");
+        return fail(FormatTr(L"节点数量超过上限（最多 %d 个）。", kMaxNodes));
     }
 
     const BlueprintNode* start = nullptr;
@@ -943,13 +944,13 @@ bool ValidateBlueprint(const BlueprintGraph& graph, std::wstring* error) {
         }
     }
     if (startCount == 0) {
-        return fail(L"蓝图缺少「开始」节点，请右键空白处添加一个开始节点。");
+        return fail(Tr(L"蓝图缺少「开始」节点，请右键空白处添加一个开始节点。"));
     }
     if (startCount > 1) {
-        return fail(L"蓝图只能有一个「开始」节点，请删除多余的开始节点。");
+        return fail(Tr(L"蓝图只能有一个「开始」节点，请删除多余的开始节点。"));
     }
     if (FindLinkIndex(graph, start->id, 0) < 0) {
-        return fail(L"「开始」节点还没有连接到任何节点，请从它的输出端口拖出连线。");
+        return fail(Tr(L"「开始」节点还没有连接到任何节点，请从它的输出端口拖出连线。"));
     }
 
     for (const BlueprintNode& node : graph.nodes) {
@@ -966,10 +967,10 @@ bool ValidateBlueprint(const BlueprintGraph& graph, std::wstring* error) {
         const BlueprintNode* from = FindNode(graph, link.fromId);
         const BlueprintNode* to = FindNode(graph, link.toId);
         if (from == nullptr || to == nullptr) {
-            return fail(L"存在指向已删除节点的连线，请删除该连线后重试。");
+            return fail(Tr(L"存在指向已删除节点的连线，请删除该连线后重试。"));
         }
         if (link.port < 0 || link.port >= NodeOutputCount(from->type)) {
-            return fail(L"节点 #" + std::to_wstring(from->id) + L" 存在无效的输出端口连线。");
+            return fail(FormatTr(L"节点 #%d 存在无效的输出端口连线。", from->id));
         }
     }
     return true;

@@ -26,6 +26,9 @@ struct AppPreferences {
     bool defaultMinimizeOnStart = true;
     int pickCountdownSec = 3;
     bool blueprintGridSnap = true;
+    // UI / CLI language code: "zh-CN", "en-US", "ru-RU", "fr-FR", "ar-SA", "pt-BR".
+    // Empty means "follow the system UI language".
+    std::wstring language;
 };
 
 AppPreferences MakeDefaultPreferences();

@@ -35,5 +35,9 @@ jobs:
         run: cmake --build build --config Release --parallel
 
       # 只跑不依赖交互桌面的单元测试；E2E 需要真实前台窗口，留给本机验证
-      - name: Unit tests (core + CFAS/blueprint)
-        run: ctest --test-dir build -C Release -R "ClickFlowCoreTests|ClickFlowBlueprintTests" --output-on-failure
+      - name: Unit tests (core + CFAS/blueprint + C API)
+        run: ctest --test-dir build -C Release -R "ClickFlowCoreTests|ClickFlowBlueprintTests|ClickFlowCapiTests" --output-on-failure
+
+      # Python 库与 CLI 测试：会自动使用刚构建的 build/Release/ClickFlow.dll
+      - name: Python library and CLI tests
+        run: python -m unittest discover -s python/tests -v

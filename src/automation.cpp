@@ -2,6 +2,8 @@
 
 #include <mmsystem.h>
 
+#include "i18n.h"
+
 #include <algorithm>
 #include <cwctype>
 #include <string>
@@ -240,7 +242,7 @@ bool MoveCursorAbsolute(int x, int y, std::wstring* error) {
 
     if (SendInput(1, &input, sizeof(INPUT)) != 1) {
         if (error) {
-            *error = L"无法移动鼠标指针（SendInput 被系统拒绝）";
+            *error = Tr(L"无法移动鼠标指针（SendInput 被系统拒绝）");
         }
         return false;
     }
@@ -258,14 +260,14 @@ bool PerformClick(int x, int y, DWORD downFlag, DWORD upFlag, int preHoldMs, HAN
     }
     if (!SendMouseFlag(downFlag)) {
         if (error) {
-            *error = L"无法按下鼠标按键（SendInput 被系统拒绝）";
+            *error = Tr(L"无法按下鼠标按键（SendInput 被系统拒绝）");
         }
         return false;
     }
     WaitInterruptible(stopEvent, preHoldMs); // Always release the button below.
     if (!SendMouseFlag(upFlag)) {
         if (error) {
-            *error = L"无法释放鼠标按键（SendInput 被系统拒绝）";
+            *error = Tr(L"无法释放鼠标按键（SendInput 被系统拒绝）");
         }
         return false;
     }
@@ -282,14 +284,14 @@ bool PerformDoubleClick(int x, int y, HANDLE stopEvent, std::wstring* error) {
     // Second click: the cursor is already in place.
     if (!SendMouseFlag(MOUSEEVENTF_LEFTDOWN)) {
         if (error) {
-            *error = L"无法按下鼠标按键（SendInput 被系统拒绝）";
+            *error = Tr(L"无法按下鼠标按键（SendInput 被系统拒绝）");
         }
         return false;
     }
     WaitInterruptible(stopEvent, 12);
     if (!SendMouseFlag(MOUSEEVENTF_LEFTUP)) {
         if (error) {
-            *error = L"无法释放鼠标按键（SendInput 被系统拒绝）";
+            *error = Tr(L"无法释放鼠标按键（SendInput 被系统拒绝）");
         }
         return false;
     }
@@ -318,7 +320,7 @@ bool PerformKeyCombo(const KeyCombo& combo, HANDLE stopEvent, std::wstring* erro
     const bool keyDown = SendVkEvent(combo.vk, combo.extended, false);
     if (!keyDown) {
         if (error) {
-            *error = L"无法模拟按键（SendInput 被系统拒绝）";
+            *error = Tr(L"无法模拟按键（SendInput 被系统拒绝）");
         }
     } else {
         WaitInterruptible(stopEvent, kKeyHoldMs); // Always release the key.
@@ -378,7 +380,7 @@ bool PerformTextInput(const std::wstring& text, HANDLE stopEvent, std::wstring* 
             events[3].ki.wScan = static_cast<WORD>(low);
             events[3].ki.dwFlags |= KEYEVENTF_KEYUP;
             if (SendInput(4, events, sizeof(INPUT)) != 4) {
-                return fail(L"无法模拟键盘输入（SendInput 被系统拒绝）");
+                return fail(Tr(L"无法模拟键盘输入（SendInput 被系统拒绝）"));
             }
             ++i;
         } else if (ch >= 0xD800 && ch <= 0xDFFF) {
@@ -386,10 +388,10 @@ bool PerformTextInput(const std::wstring& text, HANDLE stopEvent, std::wstring* 
             continue;
         } else {
             if (!SendUnicodeEvent(ch, false)) {
-                return fail(L"无法模拟文本输入（SendInput 被系统拒绝）");
+                return fail(Tr(L"无法模拟文本输入（SendInput 被系统拒绝）"));
             }
             if (!SendUnicodeEvent(ch, true)) {
-                return fail(L"无法模拟文本输入（SendInput 被系统拒绝）");
+                return fail(Tr(L"无法模拟文本输入（SendInput 被系统拒绝）"));
             }
         }
         WaitInterruptible(stopEvent, kTextCharDelayMs);
@@ -470,21 +472,21 @@ std::wstring FormatInt(int value) {
 const wchar_t* StepTypeName(StepType type) {
     switch (type) {
         case StepType::LeftClick:
-            return L"左键单击";
+            return Tr(L"左键单击");
         case StepType::DoubleClick:
-            return L"左键双击";
+            return Tr(L"左键双击");
         case StepType::RightClick:
-            return L"右键单击";
+            return Tr(L"右键单击");
         case StepType::Move:
-            return L"移动鼠标";
+            return Tr(L"移动鼠标");
         case StepType::KeyPress:
-            return L"键盘按键";
+            return Tr(L"键盘按键");
         case StepType::TextInput:
-            return L"输入文本";
+            return Tr(L"输入文本");
         case StepType::Delay:
-            return L"延时";
+            return Tr(L"延时");
         default:
-            return L"未知步骤";
+            return Tr(L"未知步骤");
     }
 }
 
@@ -520,7 +522,7 @@ bool ParseKeyCombo(const std::wstring& input, KeyCombo& out, std::wstring* error
 
     const std::wstring s = TrimWhitespace(input);
     if (s.empty()) {
-        return fail(L"按键不能为空");
+        return fail(Tr(L"按键不能为空"));
     }
 
     std::vector<std::wstring> tokens;
@@ -555,7 +557,7 @@ bool ParseKeyCombo(const std::wstring& input, KeyCombo& out, std::wstring* error
     for (const std::wstring& raw : modTokens) {
         const std::wstring token = ToLowerAscii(TrimWhitespace(raw));
         if (token.empty()) {
-            return fail(L"组合键格式有误，请使用“Ctrl+Shift+C”这样的写法");
+            return fail(Tr(L"组合键格式有误，请使用“Ctrl+Shift+C”这样的写法"));
         }
         if (token == L"ctrl" || token == L"control" || token == L"ctl") {
             combo.ctrl = true;
@@ -566,14 +568,14 @@ bool ParseKeyCombo(const std::wstring& input, KeyCombo& out, std::wstring* error
         } else if (IsModifierToken(token)) {
             combo.win = true;
         } else {
-            return fail(L"无法识别的修饰键“" + TrimWhitespace(raw) +
-                        L"”。修饰键仅支持 Ctrl、Alt、Shift、Win，且需放在主键之前");
+            return fail(FormatTr(L"无法识别的修饰键“%ls”。修饰键仅支持 Ctrl、Alt、Shift、Win，且需放在主键之前",
+                                 TrimWhitespace(raw).c_str()));
         }
     }
 
     const std::wstring key = TrimWhitespace(keyToken);
     if (key.empty()) {
-        return fail(L"缺少主键：修饰键后需要跟上要按下的键，例如 Ctrl+C");
+        return fail(Tr(L"缺少主键：修饰键后需要跟上要按下的键，例如 Ctrl+C"));
     }
     const std::wstring lowerKey = ToLowerAscii(key);
 
@@ -594,11 +596,11 @@ bool ParseKeyCombo(const std::wstring& input, KeyCombo& out, std::wstring* error
             return true;
         }
         if (ch < 0x20 || ch > 0x7E) {
-            return fail(L"“" + std::wstring(1, ch) + L"”不是可模拟的按键；中文或其他文字请使用“输入文本”步骤");
+            return fail(FormatTr(L"“%ls”不是可模拟的按键；中文或其他文字请使用“输入文本”步骤", std::wstring(1, ch).c_str()));
         }
         const SHORT scan = VkKeyScanW(ch);
         if (scan == -1) {
-            return fail(L"当前键盘布局无法输入字符“" + std::wstring(1, ch) + L"”");
+            return fail(FormatTr(L"当前键盘布局无法输入字符“%ls”", std::wstring(1, ch).c_str()));
         }
         combo.vk = LOBYTE(scan);
         const BYTE state = HIBYTE(scan);
@@ -658,7 +660,7 @@ bool ParseKeyCombo(const std::wstring& input, KeyCombo& out, std::wstring* error
     }
 
     if (IsModifierToken(lowerKey)) {
-        return fail(L"缺少主键：“" + key + L"”是修饰键，需要与其他键组合，例如 Ctrl+C");
+        return fail(FormatTr(L"缺少主键：“%ls”是修饰键，需要与其他键组合，例如 Ctrl+C", key.c_str()));
     }
 
     if (key.size() == 1) {
@@ -669,8 +671,8 @@ bool ParseKeyCombo(const std::wstring& input, KeyCombo& out, std::wstring* error
         return true;
     }
 
-    return fail(L"无法识别的按键“" + key +
-                L"”。可填写 Enter、Space、F1–F24、方向键，或 Ctrl+C 形式的组合键");
+    return fail(FormatTr(L"无法识别的按键“%ls”。可填写 Enter、Space、F1–F24、方向键，或 Ctrl+C 形式的组合键",
+                         key.c_str()));
 }
 
 std::wstring KeyComboDisplay(const KeyCombo& combo) {
@@ -703,7 +705,7 @@ std::wstring ParseKeyDisplay(const std::wstring& input) {
         return KeyComboDisplay(combo);
     }
     const std::wstring trimmed = TrimWhitespace(input);
-    return trimmed.empty() ? L"未填写" : trimmed;
+    return trimmed.empty() ? Tr(L"未填写") : trimmed;
 }
 
 // ---------------------------------------------------------------------------
@@ -712,7 +714,7 @@ std::wstring ParseKeyDisplay(const std::wstring& input) {
 bool ValidateStepFields(const Step& step, std::wstring* error) {
     if (!IsValidStepType(static_cast<int>(step.type))) {
         if (error) {
-            *error = L"步骤类型无效";
+            *error = Tr(L"步骤类型无效");
         }
         return false;
     }
@@ -720,7 +722,7 @@ bool ValidateStepFields(const Step& step, std::wstring* error) {
         if (step.x < -kMaxCoordAbs || step.x > kMaxCoordAbs || step.y < -kMaxCoordAbs ||
             step.y > kMaxCoordAbs) {
             if (error) {
-                *error = L"坐标超出允许范围（±" + std::to_wstring(kMaxCoordAbs) + L"）";
+                *error = FormatTr(L"坐标超出允许范围（±%d）", kMaxCoordAbs);
             }
             return false;
         }
@@ -730,7 +732,7 @@ bool ValidateStepFields(const Step& step, std::wstring* error) {
         std::wstring keyError;
         if (!ParseKeyCombo(step.key, combo, &keyError)) {
             if (error) {
-                *error = L"按键格式无效，" + keyError;
+                *error = FormatTr(L"按键格式无效，%ls", keyError.c_str());
             }
             return false;
         }
@@ -746,18 +748,17 @@ bool ValidateSequence(const std::vector<Step>& steps, std::wstring* error) {
             continue;
         }
         ++enabledCount;
-        const std::wstring prefix = L"第 " + std::to_wstring(i + 1) + L" 步：";
         std::wstring detail;
         if (!ValidateStepFields(step, &detail)) {
             if (error) {
-                *error = prefix + detail + L"。";
+                *error = FormatTr(L"第 %d 步：%ls。", static_cast<int>(i + 1), detail.c_str());
             }
             return false;
         }
     }
     if (enabledCount == 0) {
         if (error) {
-            *error = L"至少需要启用一个步骤才能开始运行。";
+            *error = Tr(L"至少需要启用一个步骤才能开始运行。");
         }
         return false;
     }
@@ -780,17 +781,17 @@ std::wstring FormatStepParameter(const Step& step) {
             if (ParseKeyCombo(trimmed, combo, nullptr)) {
                 return KeyComboDisplay(combo);
             }
-            return trimmed + L"（无效）";
+            return FormatTr(L"%ls（无效）", trimmed.c_str());
         }
         case StepType::TextInput: {
             const std::wstring clean = SanitizeSingleLine(TrimWhitespace(step.text), 80);
             if (clean.empty()) {
-                return L"（空）";
+                return Tr(L"（空）");
             }
             return L"“" + Ellipsize(clean, 36) + L"”";
         }
         case StepType::Delay:
-            return L"等待 " + FormatInt(step.durationMs) + L" ms";
+            return FormatTr(L"等待 %d ms", step.durationMs);
         default:
             return L"";
     }
@@ -807,51 +808,51 @@ std::wstring FormatStepPreview(const Step& step) {
     std::wstring body;
     switch (step.type) {
         case StepType::LeftClick:
-            body = L"移动鼠标到 (" + FormatInt(step.x) + L", " + FormatInt(step.y) + L")，单击鼠标左键";
+            body = FormatTr(L"移动鼠标到 (%d, %d)，单击鼠标左键", step.x, step.y);
             break;
         case StepType::DoubleClick:
-            body = L"移动鼠标到 (" + FormatInt(step.x) + L", " + FormatInt(step.y) + L")，双击鼠标左键";
+            body = FormatTr(L"移动鼠标到 (%d, %d)，双击鼠标左键", step.x, step.y);
             break;
         case StepType::RightClick:
-            body = L"移动鼠标到 (" + FormatInt(step.x) + L", " + FormatInt(step.y) + L")，单击鼠标右键";
+            body = FormatTr(L"移动鼠标到 (%d, %d)，单击鼠标右键", step.x, step.y);
             break;
         case StepType::Move:
-            body = L"移动鼠标到 (" + FormatInt(step.x) + L", " + FormatInt(step.y) + L")";
+            body = FormatTr(L"移动鼠标到 (%d, %d)", step.x, step.y);
             break;
         case StepType::KeyPress: {
             KeyCombo combo{};
             std::wstring keyError;
             if (ParseKeyCombo(step.key, combo, &keyError)) {
-                body = L"按下 " + KeyComboDisplay(combo) + L"（按住约 " + FormatInt(kKeyHoldMs) + L" ms）";
+                body = FormatTr(L"按下 %ls（按住约 %d ms）", KeyComboDisplay(combo).c_str(), kKeyHoldMs);
             } else if (TrimWhitespace(step.key).empty()) {
-                body = L"尚未填写按键，请填写按键或组合键";
+                body = Tr(L"尚未填写按键，请填写按键或组合键");
             } else {
-                body = L"按键格式无效：" + keyError;
+                body = FormatTr(L"按键格式无效：%ls", keyError.c_str());
             }
             break;
         }
         case StepType::TextInput: {
             const std::wstring clean = SanitizeSingleLine(TrimWhitespace(step.text), 80);
             if (clean.empty()) {
-                body = L"输入文本（内容为空）";
+                body = Tr(L"输入文本（内容为空）");
             } else {
-                body = L"输入文本 “" + Ellipsize(clean, 24) + L"” 到当前焦点窗口";
+                body = FormatTr(L"输入文本 “%ls” 到当前焦点窗口", Ellipsize(clean, 24).c_str());
             }
             break;
         }
         case StepType::Delay:
-            body = L"等待 " + FormatInt(step.durationMs) + L" ms";
+            body = FormatTr(L"等待 %d ms", step.durationMs);
             break;
         default:
-            body = L"未知步骤";
+            body = Tr(L"未知步骤");
             break;
     }
 
     if (step.type != StepType::Delay) {
         if (step.waitAfterMs > 0) {
-            body += L"，完成后等待 " + FormatInt(step.waitAfterMs) + L" ms";
+            body += FormatTr(L"，完成后等待 %d ms", step.waitAfterMs);
         } else {
-            body += L"，完成后不等待";
+            body += Tr(L"，完成后不等待");
         }
     }
     return body;
@@ -888,7 +889,7 @@ bool ExecuteStep(const Step& step, HANDLE stopEvent, std::wstring* error) {
             std::wstring keyError;
             if (!ParseKeyCombo(step.key, combo, &keyError)) {
                 if (error) {
-                    *error = L"按键格式无效，" + keyError;
+                    *error = FormatTr(L"按键格式无效，%ls", keyError.c_str());
                 }
                 return false;
             }
@@ -901,7 +902,7 @@ bool ExecuteStep(const Step& step, HANDLE stopEvent, std::wstring* error) {
             return true;
         default:
             if (error) {
-                *error = L"未知的步骤类型";
+                *error = Tr(L"未知的步骤类型");
             }
             return false;
     }
@@ -911,7 +912,7 @@ ExecResult RunSequence(const std::vector<StepSnapshot>& steps, const LoopSetting
                        const std::function<void(const ProgressInfo&)>& onProgress, std::wstring* error) {
     if (steps.empty()) {
         if (error) {
-            *error = L"没有可执行的步骤";
+            *error = Tr(L"没有可执行的步骤");
         }
         return ExecResult::Failed;
     }

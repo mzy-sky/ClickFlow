@@ -20,11 +20,11 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "ClickFlow"
             VALUE "FileDescription", "ClickFlow Auto Clicker"
-            VALUE "FileVersion", "1.1.0"
+            VALUE "FileVersion", "1.2.0"
             VALUE "InternalName", "ClickFlow"
             VALUE "OriginalFilename", "ClickFlow.exe"
             VALUE "ProductName", "ClickFlow"
-            VALUE "ProductVersion", "1.1.0"
+            VALUE "ProductVersion", "1.2.0"
         END
     END
     BLOCK "VarFileInfo"

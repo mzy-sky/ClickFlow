@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "automation.h"
+#include "i18n.h"
 #include "config.h"
 
 using namespace clickflow;
@@ -489,6 +490,7 @@ void TestConfigEdgeCases() {
 }  // namespace
 
 int main() {
+    SetLanguage(Language::ZhCN);
     TestUtilities();
     TestKeyParsing();
     TestStepFormattingAndValidation();

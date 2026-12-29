@@ -7,6 +7,8 @@
 #include <cmath>
 #include <cwctype>
 
+#include "i18n.h"
+
 namespace clickflow {
 
 namespace {
@@ -330,7 +332,7 @@ ExecResult RunBlueprint(const BlueprintGraph& graph, const LoopSettings& setting
         }
     }
     if (start == nullptr) {
-        return fail(L"蓝图缺少「开始」节点。");
+        return fail(Tr(L"蓝图缺少「开始」节点。"));
     }
 
     TimerResolution timerResolution;
@@ -352,11 +354,11 @@ ExecResult RunBlueprint(const BlueprintGraph& graph, const LoopSettings& setting
             }
             const BlueprintNode* node = FindNode(graph, currentId);
             if (node == nullptr) {
-                return fail(L"连线指向不存在的节点 #" + std::to_wstring(currentId) + L"。");
+                return fail(FormatTr(L"连线指向不存在的节点 #%d。", currentId));
             }
             if (++visits > kMaxNodeVisitsPerRound) {
-                return fail(L"单轮内节点执行次数超过上限（" + std::to_wstring(kMaxNodeVisitsPerRound) +
-                            L"），可能存在死循环，请检查连线。");
+                return fail(FormatTr(L"单轮内节点执行次数超过上限（%d），可能存在死循环，请检查连线。",
+                                 kMaxNodeVisitsPerRound));
             }
             if (onProgress) {
                 onProgress(BlueprintProgress{round, node->id});
@@ -370,8 +372,8 @@ ExecResult RunBlueprint(const BlueprintGraph& graph, const LoopSettings& setting
                 case NodeType::Action: {
                     std::wstring execError;
                     if (!ExecuteStep(node->action, stopEvent, &execError)) {
-                        return fail(L"节点 #" + std::to_wstring(node->id) + L"（" + NodeTypeName(node->type) +
-                                    L"）：" + execError);
+                        return fail(FormatTr(L"节点 #%d（%ls）：%ls", node->id, NodeTypeName(node->type),
+                                         execError.c_str()));
                     }
                     if (!WaitInterruptible(stopEvent, 0)) {
                         return ExecResult::Stopped;
@@ -436,7 +438,7 @@ ExecResult RunBlueprint(const BlueprintGraph& graph, const LoopSettings& setting
                     roundFinished = true;
                     break;
                 default:
-                    return fail(L"节点 #" + std::to_wstring(node->id) + L" 类型无效。");
+                    return fail(FormatTr(L"节点 #%d 类型无效。", node->id));
             }
 
             if (roundFinished) {

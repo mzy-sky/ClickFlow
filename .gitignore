@@ -41,6 +41,14 @@ config.ini
 *.db
 *.sqlite
 
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+
 # ---- Secrets (extra safety net; never commit these) ----
 .env
 .env.*

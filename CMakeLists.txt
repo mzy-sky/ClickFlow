@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 
-project(ClickFlow VERSION 1.1.0 LANGUAGES CXX)
+project(ClickFlow VERSION 1.2.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -19,6 +19,8 @@ add_library(clickflow_core STATIC
     src/script.cpp
     src/cfas.cpp
     src/blueprint.cpp
+    src/i18n.cpp
+    src/examples.cpp
 )
 
 target_include_directories(clickflow_core PUBLIC src)
@@ -37,6 +39,44 @@ else()
 endif()
 
 target_link_libraries(clickflow_core PUBLIC user32 gdi32 winmm)
+
+# ---------------------------------------------------------------------------
+# C API shared library (ClickFlow.dll) - for Python / C / C++ embedding
+# ---------------------------------------------------------------------------
+add_library(ClickFlowAPI SHARED
+    src/capi.cpp
+)
+set_target_properties(ClickFlowAPI PROPERTIES OUTPUT_NAME "ClickFlow" PREFIX "")
+target_include_directories(ClickFlowAPI PUBLIC include PRIVATE src)
+target_compile_definitions(ClickFlowAPI PRIVATE
+    UNICODE
+    _UNICODE
+    NOMINMAX
+    WIN32_LEAN_AND_MEAN
+    CLICKFLOW_BUILD_DLL
+)
+if(MSVC)
+    target_compile_options(ClickFlowAPI PRIVATE /W4 /utf-8 /permissive- /Zc:__cplusplus)
+endif()
+target_link_libraries(ClickFlowAPI PRIVATE clickflow_core)
+
+# ---------------------------------------------------------------------------
+# Command line interface (ClickFlowCLI.exe)
+# ---------------------------------------------------------------------------
+add_executable(ClickFlowCLI
+    src/cli.cpp
+)
+target_include_directories(ClickFlowCLI PRIVATE src)
+target_compile_definitions(ClickFlowCLI PRIVATE
+    UNICODE
+    _UNICODE
+    NOMINMAX
+    WIN32_LEAN_AND_MEAN
+)
+if(MSVC)
+    target_compile_options(ClickFlowCLI PRIVATE /W4 /utf-8 /permissive- /Zc:__cplusplus)
+endif()
+target_link_libraries(ClickFlowCLI PRIVATE clickflow_core)
 
 # ---------------------------------------------------------------------------
 # GUI executable
@@ -109,6 +149,17 @@ if(CLICKFLOW_BUILD_TESTS)
     endif()
     target_link_libraries(ClickFlowBlueprintTests PRIVATE clickflow_core)
     add_test(NAME ClickFlowBlueprintTests COMMAND ClickFlowBlueprintTests)
+
+    # C API (ClickFlow.dll) tests: links against the shared library.
+    add_executable(ClickFlowCapiTests
+        tests/test_capi.cpp
+    )
+    target_compile_definitions(ClickFlowCapiTests PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
+    if(MSVC)
+        target_compile_options(ClickFlowCapiTests PRIVATE /W4 /utf-8 /permissive- /Zc:__cplusplus)
+    endif()
+    target_link_libraries(ClickFlowCapiTests PRIVATE ClickFlowAPI)
+    add_test(NAME ClickFlowCapiTests COMMAND ClickFlowCapiTests)
 
     # Interactive end-to-end test: uses SendInput against a real test window.
     add_executable(ClickFlowE2E

@@ -1,5 +1,7 @@
 #include "config.h"
 
+#include "i18n.h"
+
 #include <algorithm>
 #include <filesystem>
 #include <string>
@@ -135,7 +137,7 @@ std::wstring WindowsErrorText(DWORD code) {
         LocalFree(buffer);
     }
     if (message.empty()) {
-        message = L"错误码 " + std::to_wstring(code);
+        message = FormatTr(L"错误码 %d", static_cast<int>(code));
     }
     return message;
 }
@@ -165,7 +167,7 @@ bool WriteUtf8BomAtomic(const std::wstring& path, const std::wstring& text, std:
     const std::wstring tempPath = path + L".tmp";
     HANDLE file = CreateFileW(tempPath.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (file == INVALID_HANDLE_VALUE) {
-        return fail(L"无法写入配置文件：" + WindowsErrorText(GetLastError()));
+        return fail(FormatTr(L"无法写入配置文件：%ls", WindowsErrorText(GetLastError()).c_str()));
     }
     DWORD written = 0;
     const BOOL writeOk = WriteFile(file, bytes.data(), static_cast<DWORD>(bytes.size()), &written, nullptr);
@@ -173,12 +175,12 @@ bool WriteUtf8BomAtomic(const std::wstring& path, const std::wstring& text, std:
     CloseHandle(file);
     if (!writeOk || written != static_cast<DWORD>(bytes.size())) {
         DeleteFileW(tempPath.c_str());
-        return fail(L"写入配置文件失败：" + WindowsErrorText(writeError));
+        return fail(FormatTr(L"写入配置文件失败：%ls", WindowsErrorText(writeError).c_str()));
     }
     if (!MoveFileExW(tempPath.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
         const DWORD moveError = GetLastError();
         DeleteFileW(tempPath.c_str());
-        return fail(L"替换配置文件失败：" + WindowsErrorText(moveError));
+        return fail(FormatTr(L"替换配置文件失败：%ls", WindowsErrorText(moveError).c_str()));
     }
     return true;
 }
@@ -196,14 +198,14 @@ bool ReadTextFileUtf8(const std::wstring& path, std::wstring& content, std::wstr
     if (file == INVALID_HANDLE_VALUE) {
         const DWORD code = GetLastError();
         if (code == ERROR_FILE_NOT_FOUND || code == ERROR_PATH_NOT_FOUND) {
-            return fail(L"尚未创建配置文件");
+            return fail(Tr(L"尚未创建配置文件"));
         }
-        return fail(L"无法读取配置文件：" + WindowsErrorText(code));
+        return fail(FormatTr(L"无法读取配置文件：%ls", WindowsErrorText(code).c_str()));
     }
     LARGE_INTEGER fileSize{};
     if (!GetFileSizeEx(file, &fileSize) || fileSize.QuadPart > static_cast<LONGLONG>(kMaxConfigBytes)) {
         CloseHandle(file);
-        return fail(L"配置文件过大或无法读取");
+        return fail(Tr(L"配置文件过大或无法读取"));
     }
     std::string bytes(static_cast<size_t>(fileSize.QuadPart), '\0');
     DWORD totalRead = 0;
@@ -255,7 +257,9 @@ std::wstring DefaultConfigPath() {
 }
 
 AppPreferences MakeDefaultPreferences() {
-    return AppPreferences{};
+    AppPreferences prefs;
+    prefs.language = LanguageCode(DefaultSystemLanguage());
+    return prefs;
 }
 
 std::wstring PreferencesPath() {
@@ -281,10 +285,11 @@ bool LoadPreferencesFile(const std::wstring& path, AppPreferences& prefs, std::w
         return false;
     }
     if (content.empty()) {
-        return fail(L"偏好设置文件为空或编码无效");
+        return fail(Tr(L"偏好设置文件为空或编码无效"));
     }
 
     AppPreferences loaded;
+    loaded.language = LanguageCode(DefaultSystemLanguage());
     bool hasVersion = false;
     size_t lineStart = 0;
     while (lineStart <= content.size()) {
@@ -305,7 +310,7 @@ bool LoadPreferencesFile(const std::wstring& path, AppPreferences& prefs, std::w
                 int v = 0;
                 if (key == L"version") {
                     if (!TryParseInt(value, v) || v != 1) {
-                        return fail(L"不支持的偏好设置版本");
+                        return fail(Tr(L"不支持的偏好设置版本"));
                     }
                     hasVersion = true;
                 } else if (key == L"default_loop_count" && TryParseInt(value, v)) {
@@ -320,6 +325,11 @@ bool LoadPreferencesFile(const std::wstring& path, AppPreferences& prefs, std::w
                     loaded.pickCountdownSec = ClampInt(v, 1, 10);
                 } else if (key == L"blueprint_grid_snap" && TryParseInt(value, v)) {
                     loaded.blueprintGridSnap = (v != 0);
+                } else if (key == L"language") {
+                    Language lang = Language::EnUS;
+                    if (ParseLanguageCode(value, lang)) {
+                        loaded.language = LanguageCode(lang);
+                    }
                 }
             }
         }
@@ -329,7 +339,7 @@ bool LoadPreferencesFile(const std::wstring& path, AppPreferences& prefs, std::w
         lineStart = lineEnd + 1;
     }
     if (!hasVersion) {
-        return fail(L"偏好设置文件缺少版本信息");
+        return fail(Tr(L"偏好设置文件缺少版本信息"));
     }
     prefs = loaded;
     return true;
@@ -346,6 +356,11 @@ bool SavePreferencesFile(const std::wstring& path, const AppPreferences& prefs, 
     text += L"default_minimize_on_start=" + std::to_wstring(prefs.defaultMinimizeOnStart ? 1 : 0) + L"\r\n";
     text += L"pick_countdown_sec=" + std::to_wstring(ClampInt(prefs.pickCountdownSec, 1, 10)) + L"\r\n";
     text += L"blueprint_grid_snap=" + std::to_wstring(prefs.blueprintGridSnap ? 1 : 0) + L"\r\n";
+    Language lang = DefaultSystemLanguage();
+    if (!prefs.language.empty()) {
+        ParseLanguageCode(prefs.language, lang);
+    }
+    text += std::wstring(L"language=") + LanguageCode(lang) + L"\r\n";
     return WriteUtf8BomAtomic(path, text, error);
 }
 
@@ -370,15 +385,15 @@ bool LoadConfigFile(const std::wstring& path, AppConfig& config, std::wstring* e
     if (file == INVALID_HANDLE_VALUE) {
         const DWORD code = GetLastError();
         if (code == ERROR_FILE_NOT_FOUND || code == ERROR_PATH_NOT_FOUND) {
-            return fail(L"尚未创建配置文件");
+            return fail(Tr(L"尚未创建配置文件"));
         }
-        return fail(L"无法读取配置文件：" + WindowsErrorText(code));
+        return fail(FormatTr(L"无法读取配置文件：%ls", WindowsErrorText(code).c_str()));
     }
 
     LARGE_INTEGER fileSize{};
     if (!GetFileSizeEx(file, &fileSize) || fileSize.QuadPart > static_cast<LONGLONG>(kMaxConfigBytes)) {
         CloseHandle(file);
-        return fail(L"配置文件过大或无法读取");
+        return fail(Tr(L"配置文件过大或无法读取"));
     }
     std::string bytes(static_cast<size_t>(fileSize.QuadPart), '\0');
     DWORD totalRead = 0;
@@ -400,7 +415,7 @@ bool LoadConfigFile(const std::wstring& path, AppConfig& config, std::wstring* e
     }
     const std::wstring content = Utf8ToWide(bytes.data() + offset, bytes.size() - offset);
     if (content.empty()) {
-        return fail(L"配置文件为空或编码无效");
+        return fail(Tr(L"配置文件为空或编码无效"));
     }
 
     AppConfig loaded; // starts from documented defaults
@@ -436,7 +451,7 @@ bool LoadConfigFile(const std::wstring& path, AppConfig& config, std::wstring* e
                 if (key == L"version") {
                     int version = 0;
                     if (!TryParseInt(value, version) || version != kConfigVersion) {
-                        return fail(L"不支持的配置文件版本");
+                        return fail(Tr(L"不支持的配置文件版本"));
                     }
                     hasVersion = true;
                 } else if (key == L"loop_count") {
@@ -527,7 +542,7 @@ bool LoadConfigFile(const std::wstring& path, AppConfig& config, std::wstring* e
     }
 
     if (!hasVersion) {
-        return fail(L"配置文件缺少版本信息");
+        return fail(Tr(L"配置文件缺少版本信息"));
     }
 
     const int available = static_cast<int>(std::min<size_t>(tempSteps.size(), static_cast<size_t>(kMaxSteps)));
@@ -582,7 +597,7 @@ bool SaveConfigFile(const std::wstring& path, const AppConfig& config, std::wstr
     const std::wstring tempPath = path + L".tmp";
     HANDLE file = CreateFileW(tempPath.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (file == INVALID_HANDLE_VALUE) {
-        return fail(L"无法写入配置文件：" + WindowsErrorText(GetLastError()));
+        return fail(FormatTr(L"无法写入配置文件：%ls", WindowsErrorText(GetLastError()).c_str()));
     }
     DWORD written = 0;
     const BOOL writeOk = WriteFile(file, bytes.data(), static_cast<DWORD>(bytes.size()), &written, nullptr);
@@ -590,12 +605,12 @@ bool SaveConfigFile(const std::wstring& path, const AppConfig& config, std::wstr
     CloseHandle(file);
     if (!writeOk || written != static_cast<DWORD>(bytes.size())) {
         DeleteFileW(tempPath.c_str());
-        return fail(L"写入配置文件失败：" + WindowsErrorText(writeError));
+        return fail(FormatTr(L"写入配置文件失败：%ls", WindowsErrorText(writeError).c_str()));
     }
     if (!MoveFileExW(tempPath.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
         const DWORD moveError = GetLastError();
         DeleteFileW(tempPath.c_str());
-        return fail(L"替换配置文件失败：" + WindowsErrorText(moveError));
+        return fail(FormatTr(L"替换配置文件失败：%ls", WindowsErrorText(moveError).c_str()));
     }
     return true;
 }

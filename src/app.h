@@ -251,6 +251,7 @@ private:
     void ShowPreferencesDialog();
     void ShowHelpDialog();
     void ShowAboutDialog();
+    void ApplyLanguage();
 
     // ------------------------------------------------------------------
     // Persistence & linear editor

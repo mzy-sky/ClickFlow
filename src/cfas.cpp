@@ -1,5 +1,7 @@
 #include "cfas.h"
 
+#include "i18n.h"
+
 #include <algorithm>
 #include <filesystem>
 #include <set>
@@ -104,21 +106,6 @@ std::wstring TruncateUnits(const std::wstring& text, size_t maxUnits) {
     return text.substr(0, cut);
 }
 
-std::wstring SanitizeSingleLine(const std::wstring& text, size_t maxUnits) {
-    std::wstring out;
-    out.reserve(std::min(text.size(), maxUnits));
-    for (wchar_t ch : text) {
-        if (ch == L'\r' || ch == L'\n' || ch == L'\t') {
-            ch = L' ';
-        }
-        if (out.size() >= maxUnits) {
-            break;
-        }
-        out.push_back(ch);
-    }
-    return out;
-}
-
 std::wstring WindowsErrorText(DWORD code) {
     wchar_t* buffer = nullptr;
     const DWORD length =
@@ -135,7 +122,7 @@ std::wstring WindowsErrorText(DWORD code) {
         LocalFree(buffer);
     }
     if (message.empty()) {
-        message = L"错误码 " + std::to_wstring(code);
+        message = FormatTr(L"错误码 %d", static_cast<int>(code));
     }
     return message;
 }
@@ -163,7 +150,7 @@ bool WriteTextAtomic(const std::wstring& path, const std::wstring& text, std::ws
     const std::wstring tempPath = path + L".tmp";
     HANDLE file = CreateFileW(tempPath.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (file == INVALID_HANDLE_VALUE) {
-        return fail(L"无法写入文件：" + WindowsErrorText(GetLastError()));
+        return fail(FormatTr(L"无法写入文件：%ls", WindowsErrorText(GetLastError()).c_str()));
     }
     DWORD written = 0;
     const BOOL writeOk = WriteFile(file, bytes.data(), static_cast<DWORD>(bytes.size()), &written, nullptr);
@@ -171,12 +158,12 @@ bool WriteTextAtomic(const std::wstring& path, const std::wstring& text, std::ws
     CloseHandle(file);
     if (!writeOk || written != static_cast<DWORD>(bytes.size())) {
         DeleteFileW(tempPath.c_str());
-        return fail(L"写入文件失败：" + WindowsErrorText(writeError));
+        return fail(FormatTr(L"写入文件失败：%ls", WindowsErrorText(writeError).c_str()));
     }
     if (!MoveFileExW(tempPath.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
         const DWORD moveError = GetLastError();
         DeleteFileW(tempPath.c_str());
-        return fail(L"替换文件失败：" + WindowsErrorText(moveError));
+        return fail(FormatTr(L"替换文件失败：%ls", WindowsErrorText(moveError).c_str()));
     }
     return true;
 }
@@ -193,14 +180,14 @@ bool ReadTextFile(const std::wstring& path, std::wstring& content, std::wstring*
     if (file == INVALID_HANDLE_VALUE) {
         const DWORD code = GetLastError();
         if (code == ERROR_FILE_NOT_FOUND || code == ERROR_PATH_NOT_FOUND) {
-            return fail(L"文件不存在");
+            return fail(Tr(L"文件不存在"));
         }
-        return fail(L"无法读取文件：" + WindowsErrorText(code));
+        return fail(FormatTr(L"无法读取文件：%ls", WindowsErrorText(code).c_str()));
     }
     LARGE_INTEGER fileSize{};
     if (!GetFileSizeEx(file, &fileSize) || fileSize.QuadPart > static_cast<LONGLONG>(kMaxCfasBytes)) {
         CloseHandle(file);
-        return fail(L"文件过大（上限 4 MB）或无法读取");
+        return fail(Tr(L"文件过大（上限 4 MB）或无法读取"));
     }
     std::string bytes(static_cast<size_t>(fileSize.QuadPart), '\0');
     DWORD totalRead = 0;
@@ -227,7 +214,7 @@ std::wstring FileStem(const std::wstring& path) {
     std::filesystem::path p(path);
     std::wstring stem = p.stem().wstring();
     if (stem.empty()) {
-        stem = L"导入的脚本";
+        stem = Tr(L"导入的脚本");
     }
     return TruncateUnits(TrimWhitespace(stem), static_cast<size_t>(kMaxDocNameLen));
 }
@@ -294,7 +281,7 @@ bool ParseCfas(const std::wstring& content, ScriptDocument& doc, std::wstring* e
         }
         if (!sawHeader) {
             if (trimmedLine != L"CFAS/1") {
-                return fail(L"不支持的 CFAS 文件版本（当前支持 CFAS/1）");
+                return fail(Tr(L"不支持的 CFAS 文件版本（当前支持 CFAS/1）"));
             }
             sawHeader = true;
             continue;
@@ -378,7 +365,7 @@ bool ParseCfas(const std::wstring& content, ScriptDocument& doc, std::wstring* e
             } else if (field == L"text") {
                 std::wstring decoded;
                 if (DecodeString(value, decoded)) {
-                    step.text = SanitizeSingleLine(decoded, static_cast<size_t>(kMaxTextLen));
+                    step.text = TruncateUnits(decoded, static_cast<size_t>(kMaxTextLen));
                 }
             }
         } else if (key.rfind(L"node.", 0) == 0) {
@@ -447,7 +434,7 @@ bool ParseCfas(const std::wstring& content, ScriptDocument& doc, std::wstring* e
             } else if (field == L"action_text") {
                 std::wstring decoded;
                 if (DecodeString(value, decoded)) {
-                    node.action.text = SanitizeSingleLine(decoded, static_cast<size_t>(kMaxTextLen));
+                    node.action.text = TruncateUnits(decoded, static_cast<size_t>(kMaxTextLen));
                 }
             } else if (field == L"cond_type") {
                 if (TryParseInt(value, v) && IsValidConditionKind(v)) {
@@ -590,7 +577,7 @@ bool ParseCfas(const std::wstring& content, ScriptDocument& doc, std::wstring* e
     }
 
     if (!sawHeader) {
-        return fail(L"文件为空，不是有效的 CFAS 脚本");
+        return fail(Tr(L"文件为空，不是有效的 CFAS 脚本"));
     }
 
     // Steps (linear script).
@@ -787,7 +774,7 @@ bool LoadDocumentFile(const std::wstring& path, ScriptDocument& doc, std::wstrin
     }
     if (first.empty()) {
         if (error) {
-            *error = L"文件为空，不是有效的 CFAS 脚本";
+            *error = Tr(L"文件为空，不是有效的 CFAS 脚本");
         }
         return false;
     }
@@ -798,7 +785,7 @@ bool LoadDocumentFile(const std::wstring& path, ScriptDocument& doc, std::wstrin
         return LoadLegacyIniAsDocument(path, doc, error);
     }
     if (error) {
-        *error = L"不是有效的 CFAS 脚本（缺少 CFAS/1 文件头）";
+        *error = Tr(L"不是有效的 CFAS 脚本（缺少 CFAS/1 文件头）");
     }
     return false;
 }

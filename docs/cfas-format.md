@@ -34,7 +34,7 @@
 | `wait` | 该步骤完成后的额外等待毫秒数（0–3600000） |
 | `enabled` | `1` 启用 / `0` 停用 |
 | `key` | 按键表达式（`Enter`、`Ctrl+C` 等，`hex:` 编码） |
-| `text` | 文本内容（最长 512 个 UTF-16 单元，`hex:` 编码） |
+| `text` | 文本内容（最长 512 个 UTF-16 单元，`hex:` 编码，保留换行 `\n` 与制表符 `\t`） |
 
 步骤上限 200 条。
 
@@ -76,6 +76,21 @@
 - 变量与广播信号（含附带内容）在一次运行内**跨轮保留**，直到运行结束；每次开始运行都会重置。
 - 单轮最多访问 2000 个节点，超过视为死循环并报错停止；`loop_count=0` 时一直运行到手动停止。
 - 等待广播支持超时与停止中断；启动倒计时、轮间间隔均可被停止操作立即打断。
+
+## 偏好设置 `preferences.ini`
+
+与文档无关的界面偏好保存在 `%APPDATA%\ClickFlow\preferences.ini`（同样 UTF-8 带 BOM、`key=value`）：
+
+| 键 | 含义 | 默认值 |
+| --- | --- | --- |
+| `version` | 偏好文件版本 | `1` |
+| `default_loop_count` | 新文档默认循环次数（0 = 无限） | `0` |
+| `default_loop_interval_ms` | 新文档默认轮次间隔（毫秒） | `300` |
+| `default_start_delay_sec` | 新文档默认启动延时（秒） | `2` |
+| `default_minimize_on_start` | 新文档默认「开始时最小化」 | `1` |
+| `pick_countdown_sec` | 坐标拾取倒计时（1–10 秒） | `3` |
+| `blueprint_grid_snap` | 蓝图网格吸附（0 / 1） | `1` |
+| `language` | 界面语言代码：`zh-CN` `en-US` `ru-RU` `fr-FR` `ar-SA` `pt-BR` | 未写入时跟随系统语言 |
 
 ## 旧版配置兼容
 

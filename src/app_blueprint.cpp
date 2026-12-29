@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdio>
 
+#include "i18n.h"
 #include "ui_paint.h"
 
 namespace clickflow {
@@ -114,8 +115,8 @@ void App::CreateBlueprintControls() {
         inspChoices_[i] = ui::CreateButton(hwnd_, ID_INSP_CHOICE_BASE + i, L"", RECT{0, 0, 10, 10},
                                            ui::ButtonKind::Secondary, ui::ButtonIcon::ChevronDown, gdiBody_);
     }
-    inspCheck_ = ui::CreateCheck(hwnd_, ID_INSP_CHECK, L"之前已广播过则直接通过", RECT{0, 0, 10, 10}, false, gdiBody_);
-    inspPick_ = ui::CreateButton(hwnd_, ID_INSP_PICK, L"拾取当前鼠标坐标", RECT{0, 0, 10, 10},
+    inspCheck_ = ui::CreateCheck(hwnd_, ID_INSP_CHECK, Tr(L"之前已广播过则直接通过"), RECT{0, 0, 10, 10}, false, gdiBody_);
+    inspPick_ = ui::CreateButton(hwnd_, ID_INSP_PICK, Tr(L"拾取当前鼠标坐标"), RECT{0, 0, 10, 10},
                                  ui::ButtonKind::Secondary, ui::ButtonIcon::None, gdiBold_);
 }
 
@@ -408,48 +409,48 @@ void App::RebuildInspector() {
 
         switch (node->type) {
             case NodeType::Action: {
-                addChoice(InspField::ActionType, L"动作类型");
+                addChoice(InspField::ActionType, Tr(L"动作类型"));
                 const StepType type = node->action.type;
                 if (StepUsesCoords(type)) {
-                    addEdit(InspField::ActionX, L"X 坐标");
-                    addEdit(InspField::ActionY, L"Y 坐标");
-                    addPick(L"屏幕坐标");
+                    addEdit(InspField::ActionX, Tr(L"X 坐标"));
+                    addEdit(InspField::ActionY, Tr(L"Y 坐标"));
+                    addPick(Tr(L"屏幕坐标"));
                 }
                 if (type == StepType::KeyPress) {
-                    addEdit(InspField::ActionKey, L"按键 / 组合键（如 Enter、Ctrl+C）");
+                    addEdit(InspField::ActionKey, Tr(L"按键 / 组合键（如 Enter、Ctrl+C）"));
                 } else if (type == StepType::TextInput) {
-                    addEdit(InspField::ActionText, L"文本内容");
+                    addEdit(InspField::ActionText, Tr(L"文本内容"));
                 } else if (type == StepType::Delay) {
-                    addEdit(InspField::ActionDuration, L"等待时长（毫秒）");
+                    addEdit(InspField::ActionDuration, Tr(L"等待时长（毫秒）"));
                 }
                 if (type != StepType::Delay) {
-                    addEdit(InspField::ActionWait, L"完成后等待（毫秒）");
+                    addEdit(InspField::ActionWait, Tr(L"完成后等待（毫秒）"));
                 }
                 break;
             }
             case NodeType::Condition: {
-                addChoice(InspField::CondKind, L"条件类型");
+                addChoice(InspField::CondKind, Tr(L"条件类型"));
                 switch (node->condKind) {
                     case ConditionKind::VariableCompare:
-                        addEdit(InspField::CondVar, L"变量名");
-                        addChoice(InspField::CondOp, L"比较方式");
-                        addEdit(InspField::CondValue, L"比较值（整数）");
+                        addEdit(InspField::CondVar, Tr(L"变量名"));
+                        addChoice(InspField::CondOp, Tr(L"比较方式"));
+                        addEdit(InspField::CondValue, Tr(L"比较值（整数）"));
                         break;
                     case ConditionKind::TimeBetween:
-                        addEdit(InspField::CondTimeStart, L"开始时间（HH:MM 或 HH:MM:SS）");
-                        addEdit(InspField::CondTimeEnd, L"结束时间（支持跨午夜）");
+                        addEdit(InspField::CondTimeStart, Tr(L"开始时间（HH:MM 或 HH:MM:SS）"));
+                        addEdit(InspField::CondTimeEnd, Tr(L"结束时间（支持跨午夜）"));
                         break;
                     case ConditionKind::SignalReceived:
-                        addEdit(InspField::CondSignal, L"信号名称");
+                        addEdit(InspField::CondSignal, Tr(L"信号名称"));
                         break;
                     case ConditionKind::KeyDown:
-                        addEdit(InspField::CondKey, L"按键（如 Shift、Ctrl+C、F9）");
+                        addEdit(InspField::CondKey, Tr(L"按键（如 Shift、Ctrl+C、F9）"));
                         break;
                     case ConditionKind::MouseInRect:
-                        addEdit(InspField::CondX1, L"矩形左上 X");
-                        addEdit(InspField::CondY1, L"矩形左上 Y");
-                        addEdit(InspField::CondX2, L"矩形右下 X");
-                        addEdit(InspField::CondY2, L"矩形右下 Y");
+                        addEdit(InspField::CondX1, Tr(L"矩形左上 X"));
+                        addEdit(InspField::CondY1, Tr(L"矩形左上 Y"));
+                        addEdit(InspField::CondX2, Tr(L"矩形右下 X"));
+                        addEdit(InspField::CondY2, Tr(L"矩形右下 Y"));
                         break;
                     default:
                         break;
@@ -457,22 +458,22 @@ void App::RebuildInspector() {
                 break;
             }
             case NodeType::StateDetect: {
-                addChoice(InspField::DetKind, L"检测类型");
+                addChoice(InspField::DetKind, Tr(L"检测类型"));
                 switch (node->detectKind) {
                     case DetectKind::PixelColor:
-                        addEdit(InspField::DetX, L"像素 X 坐标");
-                        addEdit(InspField::DetY, L"像素 Y 坐标");
-                        addEdit(InspField::DetColor, L"目标颜色（#RRGGBB）");
-                        addEdit(InspField::DetTol, L"颜色容差（0–255）");
+                        addEdit(InspField::DetX, Tr(L"像素 X 坐标"));
+                        addEdit(InspField::DetY, Tr(L"像素 Y 坐标"));
+                        addEdit(InspField::DetColor, Tr(L"目标颜色（#RRGGBB）"));
+                        addEdit(InspField::DetTol, Tr(L"颜色容差（0–255）"));
                         break;
                     case DetectKind::ForegroundWindowTitle:
-                        addEdit(InspField::DetText, L"前台窗口标题包含文本");
+                        addEdit(InspField::DetText, Tr(L"前台窗口标题包含文本"));
                         break;
                     case DetectKind::WindowExists:
-                        addEdit(InspField::DetText, L"窗口标题包含文本");
+                        addEdit(InspField::DetText, Tr(L"窗口标题包含文本"));
                         break;
                     case DetectKind::ProcessRunning:
-                        addEdit(InspField::DetText, L"进程名（可省略 .exe）");
+                        addEdit(InspField::DetText, Tr(L"进程名（可省略 .exe）"));
                         break;
                     default:
                         break;
@@ -480,18 +481,18 @@ void App::RebuildInspector() {
                 break;
             }
             case NodeType::Broadcast:
-                addEdit(InspField::SigName, L"信号名称");
-                addEdit(InspField::SigPayload, L"附带内容（可选）");
+                addEdit(InspField::SigName, Tr(L"信号名称"));
+                addEdit(InspField::SigPayload, Tr(L"附带内容（可选）"));
                 break;
             case NodeType::WaitBroadcast:
-                addEdit(InspField::SigName, L"信号名称");
-                addEdit(InspField::SigTimeout, L"超时时间（毫秒，0 = 不超时）");
-                addCheck(InspField::SigLatch, L"之前已广播过则直接通过");
+                addEdit(InspField::SigName, Tr(L"信号名称"));
+                addEdit(InspField::SigTimeout, Tr(L"超时时间（毫秒，0 = 不超时）"));
+                addCheck(InspField::SigLatch, Tr(L"之前已广播过则直接通过"));
                 break;
             case NodeType::SetVariable:
-                addEdit(InspField::VarName, L"变量名");
-                addChoice(InspField::VarOp, L"操作");
-                addEdit(InspField::VarValue, L"数值（整数）");
+                addEdit(InspField::VarName, Tr(L"变量名"));
+                addChoice(InspField::VarOp, Tr(L"操作"));
+                addEdit(InspField::VarValue, Tr(L"数值（整数）"));
                 break;
             default:
                 break;
@@ -758,27 +759,27 @@ void App::PaintBlueprintCards(Gdiplus::Graphics& g) {
     DrawCard(g, bottom, Sf(10.0f), S(1));
 
     const BlueprintNode* node = SelectedNode();
-    DrawGpText(g, L"节点属性", *fCardTitle_, Px(m_.inspectorTitle), kColorText);
-    DrawGpText(g, node != nullptr ? L"修改会立即生效，并自动保存" : L"在画布中选择节点后编辑参数", *fSmall_,
+    DrawGpText(g, Tr(L"节点属性"), *fCardTitle_, Px(m_.inspectorTitle), kColorText);
+    DrawGpText(g, node != nullptr ? Tr(L"修改会立即生效，并自动保存") : Tr(L"在画布中选择节点后编辑参数"), *fSmall_,
                Px(m_.inspectorHint), kColorMuted);
     if (node != nullptr) {
         DrawGpText(g, NodeDisplayTitle(*node), *fBold_, Px(m_.inspectorType), kColorText);
         DrawGpText(g, NodeTypeDescription(node->type), *fSmall_, Px(m_.inspectorDesc), kColorSecondary,
                    Gdiplus::StringAlignmentNear, Gdiplus::StringAlignmentNear, true, 2);
-        DrawGpText(g, L"节点 #" + std::to_wstring(node->id) + L" · " + FormatBlueprintStats(doc_.graph), *fSmall_,
+        DrawGpText(g, FormatTr(L"节点 #%d · %ls", node->id, FormatBlueprintStats(doc_.graph).c_str()), *fSmall_,
                    Px(m_.inspectorStats), kColorMuted);
     } else {
-        DrawGpText(g, L"未选择节点", *fBold_, Px(m_.inspectorEmpty1), kColorSecondary, Gdiplus::StringAlignmentCenter);
-        DrawGpText(g, L"在画布中单击节点即可查看和编辑属性", *fSmall_, Px(m_.inspectorEmpty2), kColorMuted,
+        DrawGpText(g, Tr(L"未选择节点"), *fBold_, Px(m_.inspectorEmpty1), kColorSecondary, Gdiplus::StringAlignmentCenter);
+        DrawGpText(g, Tr(L"在画布中单击节点即可查看和编辑属性"), *fSmall_, Px(m_.inspectorEmpty2), kColorMuted,
                    Gdiplus::StringAlignmentCenter);
         DrawGpText(g, FormatBlueprintStats(doc_.graph), *fSmall_, Px(m_.inspectorStats), kColorMuted);
     }
 
     // Bottom card labels
-    DrawGpText(g, L"循环次数", *fSmall_, Px(m_.lblLoopCount), kColorSecondary);
-    DrawGpText(g, L"0 = 无限", *fSmall_, Px(m_.lblInfinite), kColorMuted);
-    DrawGpText(g, L"循环间隔 (ms)", *fSmall_, Px(m_.lblLoopInterval), kColorSecondary);
-    DrawGpText(g, L"启动延时 (s)", *fSmall_, Px(m_.lblStartDelay), kColorSecondary);
+    DrawGpText(g, Tr(L"循环次数"), *fSmall_, Px(m_.lblLoopCount), kColorSecondary);
+    DrawGpText(g, Tr(L"0 = 无限"), *fSmall_, Px(m_.lblInfinite), kColorMuted);
+    DrawGpText(g, Tr(L"循环间隔 (ms)"), *fSmall_, Px(m_.lblLoopInterval), kColorSecondary);
+    DrawGpText(g, Tr(L"启动延时 (s)"), *fSmall_, Px(m_.lblStartDelay), kColorSecondary);
 }
 
 void App::PaintInspector(Gdiplus::Graphics& g) {
@@ -907,8 +908,8 @@ RECT App::CanvasToolbarButtonRect(int index) const {
     const int x0 = S(12);
     const int y0 = S(12);
     const int h = S(30);
-    const int w0 = S(100);
-    const int w1 = S(88);
+    const int w0 = S(112);
+    const int w1 = S(96);
     const int gap = S(8);
     if (index == 0) {
         return RECT{x0, y0, x0 + w0, y0 + h};
@@ -1165,7 +1166,7 @@ void App::PaintCanvas(HWND hwnd, HDC hdc) {
         }
 
         // ---- Toolbar --------------------------------------------------------
-        const wchar_t* toolbarLabels[2] = {L"+ 添加节点", L"适应视图"};
+        const wchar_t* toolbarLabels[2] = {Tr(L"+ 添加节点"), Tr(L"适应视图")};
         for (int i = 0; i < 2; ++i) {
             const RECT r = CanvasToolbarButtonRect(i);
             const bool hovered = canvasHoverToolbar_ == i + 1;
@@ -1178,8 +1179,8 @@ void App::PaintCanvas(HWND hwnd, HDC hdc) {
 
         // ---- Zoom badge -----------------------------------------------------
         {
-            wchar_t zoomText[48]{};
-            swprintf_s(zoomText, L"缩放 %d%%", static_cast<int>(std::lround(canvasZoom_ * 100.0f)));
+            const std::wstring zoomText =
+                FormatTr(L"缩放 %d%%", static_cast<int>(std::lround(canvasZoom_ * 100.0f)));
             const RECT zoomRect{cw - S(110), S(14), cw - S(14), S(34)};
             DrawGpText(g, zoomText, *fSmall_, zoomRect, kColorMuted, Gdiplus::StringAlignmentFar,
                        Gdiplus::StringAlignmentCenter);
@@ -1188,7 +1189,7 @@ void App::PaintCanvas(HWND hwnd, HDC hdc) {
         // ---- Hint -----------------------------------------------------------
         {
             const RECT hintRect{S(14), ch - S(30), cw - S(14), ch - S(10)};
-            DrawGpText(g, L"左键拖动节点 · 从右侧端口拖出连线 · 右键空白处添加节点 · 滚轮缩放", *fSmall_, hintRect,
+            DrawGpText(g, Tr(L"左键拖动节点 · 从右侧端口拖出连线 · 右键空白处添加节点 · 滚轮缩放"), *fSmall_, hintRect,
                        Gdiplus::Color(0x94, 0xA3, 0xB8), Gdiplus::StringAlignmentNear, Gdiplus::StringAlignmentCenter);
         }
     }
@@ -1457,7 +1458,7 @@ void App::OnCanvasLButtonUp(POINT pt) {
             if (AddOrReplaceLink(doc_.graph, fromId, fromPort, target)) {
                 OnBlueprintEdited(false);
             } else {
-                SetTransientStatus(L"无法连接：开始节点不能作为目标，或连线数量已达上限", StatusKind::Warning, 2200);
+                SetTransientStatus(Tr(L"无法连接：开始节点不能作为目标，或连线数量已达上限"), StatusKind::Warning, 2200);
             }
         }
         InvalidateRect(canvas_, nullptr, FALSE);
@@ -1528,8 +1529,8 @@ void App::OnCanvasRButtonUp(POINT pt) {
         if (menu == nullptr) {
             return;
         }
-        AppendMenuW(menu, MF_STRING | (isStart ? MF_GRAYED : 0), 1, L"删除节点");
-        AppendMenuW(menu, MF_STRING | (isStart ? MF_GRAYED : 0), 2, L"断开此节点的全部连线");
+        AppendMenuW(menu, MF_STRING | (isStart ? MF_GRAYED : 0), 1, Tr(L"删除节点"));
+        AppendMenuW(menu, MF_STRING | (isStart ? MF_GRAYED : 0), 2, Tr(L"断开此节点的全部连线"));
         SetForegroundWindow(hwnd_);
         const int cmd = static_cast<int>(TrackPopupMenuEx(
             menu, TPM_LEFTALIGN | TPM_TOPALIGN | TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON, screen.x, screen.y,
@@ -1544,7 +1545,7 @@ void App::OnCanvasRButtonUp(POINT pt) {
         } else if (cmd == 2 && !isStart) {
             RemoveLinksForNode(doc_.graph, nodeId);
             OnBlueprintEdited(false);
-            SetTransientStatus(L"已断开该节点的全部连线", StatusKind::Neutral, 1400);
+            SetTransientStatus(Tr(L"已断开该节点的全部连线"), StatusKind::Neutral, 1400);
         }
         return;
     }
@@ -1554,7 +1555,7 @@ void App::OnCanvasRButtonUp(POINT pt) {
         if (menu == nullptr) {
             return;
         }
-        AppendMenuW(menu, MF_STRING, 1, L"删除连线");
+        AppendMenuW(menu, MF_STRING, 1, Tr(L"删除连线"));
         SetForegroundWindow(hwnd_);
         const int cmd = static_cast<int>(TrackPopupMenuEx(
             menu, TPM_LEFTALIGN | TPM_TOPALIGN | TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON, screen.x, screen.y,
@@ -1775,7 +1776,7 @@ void App::ShowCanvasAddMenu(POINT screenPt, float logicalX, float logicalY) {
         return;
     }
     if (static_cast<int>(doc_.graph.nodes.size()) >= kMaxNodes) {
-        SetTransientStatus(L"最多支持 " + std::to_wstring(kMaxNodes) + L" 个节点", StatusKind::Warning, 2200);
+        SetTransientStatus(FormatTr(L"最多支持 %d 个节点", kMaxNodes), StatusKind::Warning, 2200);
         return;
     }
     struct Entry {
@@ -1783,13 +1784,13 @@ void App::ShowCanvasAddMenu(POINT screenPt, float logicalX, float logicalY) {
         const wchar_t* desc;
     };
     const Entry entries[] = {
-        {NodeType::Action, L"点击 / 移动 / 按键 / 文本 / 延时"},
-        {NodeType::Condition, L"按预设条件分支：成立 / 不成立"},
-        {NodeType::StateDetect, L"像素 / 窗口 / 进程状态分支"},
-        {NodeType::Broadcast, L"发布命名信号"},
-        {NodeType::WaitBroadcast, L"等待信号，支持超时"},
-        {NodeType::SetVariable, L"赋值 / 加 / 减"},
-        {NodeType::End, L"结束本轮执行"},
+        {NodeType::Action, Tr(L"点击 / 移动 / 按键 / 文本 / 延时")},
+        {NodeType::Condition, Tr(L"按预设条件分支：成立 / 不成立")},
+        {NodeType::StateDetect, Tr(L"像素 / 窗口 / 进程状态分支")},
+        {NodeType::Broadcast, Tr(L"发布命名信号")},
+        {NodeType::WaitBroadcast, Tr(L"等待信号，支持超时")},
+        {NodeType::SetVariable, Tr(L"赋值 / 加 / 减")},
+        {NodeType::End, Tr(L"结束本轮执行")},
     };
     HMENU menu = CreatePopupMenu();
     if (menu == nullptr) {
@@ -1815,11 +1816,11 @@ void App::AddNodeAt(NodeType type, float logicalX, float logicalY) {
         return;
     }
     if (static_cast<int>(doc_.graph.nodes.size()) >= kMaxNodes) {
-        SetTransientStatus(L"最多支持 " + std::to_wstring(kMaxNodes) + L" 个节点", StatusKind::Warning, 2200);
+        SetTransientStatus(FormatTr(L"最多支持 %d 个节点", kMaxNodes), StatusKind::Warning, 2200);
         return;
     }
     if (type == NodeType::Start) {
-        SetTransientStatus(L"开始节点只能有一个，新建蓝图时已自动创建", StatusKind::Warning, 2200);
+        SetTransientStatus(Tr(L"开始节点只能有一个，新建蓝图时已自动创建"), StatusKind::Warning, 2200);
         return;
     }
     float x = logicalX;
@@ -1835,7 +1836,7 @@ void App::AddNodeAt(NodeType type, float logicalX, float logicalY) {
     selectedNodeId_ = id;
     selectedLink_ = -1;
     OnBlueprintEdited(true);
-    SetTransientStatus(L"已添加节点：" + std::wstring(NodeTypeName(type)), StatusKind::Neutral, 1400);
+    SetTransientStatus(FormatTr(L"已添加节点：%ls", NodeTypeName(type)), StatusKind::Neutral, 1400);
 }
 
 void App::DeleteSelectedBlueprintItem() {
@@ -1845,7 +1846,7 @@ void App::DeleteSelectedBlueprintItem() {
     if (selectedNodeId_ >= 0) {
         const BlueprintNode* node = FindNode(doc_.graph, selectedNodeId_);
         if (node != nullptr && node->type == NodeType::Start) {
-            SetTransientStatus(L"开始节点不能删除", StatusKind::Warning, 1800);
+            SetTransientStatus(Tr(L"开始节点不能删除"), StatusKind::Warning, 1800);
             return;
         }
         const int removedId = selectedNodeId_;
@@ -1853,12 +1854,12 @@ void App::DeleteSelectedBlueprintItem() {
         selectedNodeId_ = -1;
         selectedLink_ = -1;
         OnBlueprintEdited(true);
-        SetTransientStatus(L"已删除节点 #" + std::to_wstring(removedId), StatusKind::Neutral, 1400);
+        SetTransientStatus(FormatTr(L"已删除节点 #%d", removedId), StatusKind::Neutral, 1400);
     } else if (selectedLink_ >= 0 && selectedLink_ < static_cast<int>(doc_.graph.links.size())) {
         doc_.graph.links.erase(doc_.graph.links.begin() + selectedLink_);
         selectedLink_ = -1;
         OnBlueprintEdited(false);
-        SetTransientStatus(L"已删除连线", StatusKind::Neutral, 1400);
+        SetTransientStatus(Tr(L"已删除连线"), StatusKind::Neutral, 1400);
     }
 }
 
@@ -1922,7 +1923,7 @@ void App::PickCursorForSelectedNode() {
     }
     BlueprintNode* node = SelectedNode();
     if (node == nullptr) {
-        SetTransientStatus(L"请先在画布中选择一个节点，再按 F7 拾取坐标", StatusKind::Warning, 2200);
+        SetTransientStatus(Tr(L"请先在画布中选择一个节点，再按 F7 拾取坐标"), StatusKind::Warning, 2200);
         return;
     }
     POINT cursor{};
@@ -1940,12 +1941,11 @@ void App::PickCursorForSelectedNode() {
         changed = true;
     }
     if (!changed) {
-        SetTransientStatus(L"当前节点没有可拾取的坐标（仅动作点击 / 移动与像素颜色检测）", StatusKind::Warning, 2600);
+        SetTransientStatus(Tr(L"当前节点没有可拾取的坐标（仅动作点击 / 移动与像素颜色检测）"), StatusKind::Warning, 2600);
         return;
     }
     OnBlueprintEdited(true);
-    SetTransientStatus(L"已拾取坐标 (" + std::to_wstring(cx) + L", " + std::to_wstring(cy) + L")",
-                       StatusKind::Success, 1800);
+    SetTransientStatus(FormatTr(L"已拾取坐标 (%d, %d)", cx, cy), StatusKind::Success, 1800);
 }
 
 }  // namespace clickflow

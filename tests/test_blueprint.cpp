@@ -11,6 +11,7 @@
 #include "blueprint.h"
 #include "cfas.h"
 #include "config.h"
+#include "i18n.h"
 #include "script.h"
 
 using namespace clickflow;
@@ -1016,6 +1017,7 @@ void TestRunBlueprintVisitLimitAndStop() {
 }  // namespace
 
 int main() {
+    SetLanguage(Language::ZhCN);
     TestPreferencesRoundTrip();
     TestCfasScriptRoundTrip();
     TestCfasBlueprintRoundTrip();
