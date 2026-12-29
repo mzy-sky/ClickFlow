@@ -178,8 +178,6 @@ def _candidate_paths() -> list[Path]:
         repo_root / "dist" / "ClickFlow.dll",
         repo_root / "build" / "Release" / "ClickFlow.dll",
         repo_root / "build" / "ClickFlow.dll",
-        repo_root.parent / "cf_build_ascii" / "Release" / "ClickFlow.dll",
-        repo_root.parent / "cf_build_ascii" / "ClickFlow.dll",
     ]
     return candidates
 

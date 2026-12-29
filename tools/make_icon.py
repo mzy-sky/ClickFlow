@@ -11,7 +11,6 @@ import zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT_ICO = os.path.join(ROOT, "resources", "app.ico")
-OUT_PREVIEW = os.path.join(ROOT, "docs", "icon_preview.png")
 
 SIZES = [16, 24, 32, 48, 64, 128, 256]
 SS = 4  # supersampling factor per axis
@@ -145,19 +144,12 @@ def build_ico(images):
 
 def main():
     os.makedirs(os.path.dirname(OUT_ICO), exist_ok=True)
-    os.makedirs(os.path.dirname(OUT_PREVIEW), exist_ok=True)
     images = []
-    preview = None
     for size in SIZES:
         rows = render(size)
-        blob = png_bytes(size, rows)
-        images.append((size, blob))
-        if size == 256:
-            preview = blob
+        images.append((size, png_bytes(size, rows)))
     with open(OUT_ICO, "wb") as f:
         f.write(build_ico(images))
-    with open(OUT_PREVIEW, "wb") as f:
-        f.write(preview)
     print(f"Wrote {OUT_ICO} ({os.path.getsize(OUT_ICO)} bytes, sizes={SIZES})")
 
 

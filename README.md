@@ -29,11 +29,11 @@
 - **编程接口**：C API（`ClickFlow.dll`）、Python 库（`clickflow`，含命令行）、原生命令行（`ClickFlowCLI.exe`），详见下文。
 - **输入校验**：步骤 / 节点参数越界自动规范到合法范围，运行前校验所有启用步骤或整张蓝图（开始节点唯一、连线合法、参数有效、按键表达式可解析等）。
 
-> 最新发布的 Release 为 **v1.0.0**（仅顺序脚本）；当前 `main` 分支为 **v1.2.0**（v1.1 的导航栏 / 规则蓝图 / CFAS，加上 v1.2 的 C API / Python / CLI / 多语言），尚未发布 Release。
+> 最新发布的 Release 为 **v1.2.0**：在 v1.1 的导航栏 / 规则蓝图 / CFAS 格式之上，新增 C API（`ClickFlow.dll`）、Python 库、原生 CLI 与六种语言界面。
 
 ## 快速开始
 
-Windows 10 1809+ / Windows 11，x64。仓库不提交二进制文件：可从 Releases 下载 v1.0.0，或按下文「从源码构建」编译当前源码（v1.2.0）。
+Windows 10 1809+ / Windows 11，x64。仓库不提交二进制文件：可从 Releases 下载 v1.2.0（`ClickFlow-v1.2.0-win-x64.zip` 含 GUI、CLI、C API 动态库、头文件、示例与 Python 包），或按下文「从源码构建」自行编译。
 
 ### 顺序脚本
 
@@ -304,7 +304,7 @@ ClickFlow/
 ├── tests/                  单元测试（核心 / 蓝图 / C API）、端到端测试、UI 烟测辅助窗口
 ├── tools/                  图标生成、示例生成、界面截图、UI 烟测脚本
 ├── docs/                   截图、CFAS 格式、C API、Python、CLI、多语言与发布说明
-└── dist/                   已编译的 v1.0.0 ClickFlow.exe（本地保留，不提交）
+└── dist/                   本地保留的 v1.2.0 发布产物（不提交）
 ```
 
 ## 注意事项与限制
