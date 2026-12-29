@@ -709,6 +709,35 @@ std::wstring ParseKeyDisplay(const std::wstring& input) {
 // ---------------------------------------------------------------------------
 // Validation & display helpers
 // ---------------------------------------------------------------------------
+bool ValidateStepFields(const Step& step, std::wstring* error) {
+    if (!IsValidStepType(static_cast<int>(step.type))) {
+        if (error) {
+            *error = L"步骤类型无效";
+        }
+        return false;
+    }
+    if (StepUsesCoords(step.type)) {
+        if (step.x < -kMaxCoordAbs || step.x > kMaxCoordAbs || step.y < -kMaxCoordAbs ||
+            step.y > kMaxCoordAbs) {
+            if (error) {
+                *error = L"坐标超出允许范围（±" + std::to_wstring(kMaxCoordAbs) + L"）";
+            }
+            return false;
+        }
+    }
+    if (step.type == StepType::KeyPress) {
+        KeyCombo combo{};
+        std::wstring keyError;
+        if (!ParseKeyCombo(step.key, combo, &keyError)) {
+            if (error) {
+                *error = L"按键格式无效，" + keyError;
+            }
+            return false;
+        }
+    }
+    return true;
+}
+
 bool ValidateSequence(const std::vector<Step>& steps, std::wstring* error) {
     int enabledCount = 0;
     for (size_t i = 0; i < steps.size(); ++i) {
@@ -718,31 +747,12 @@ bool ValidateSequence(const std::vector<Step>& steps, std::wstring* error) {
         }
         ++enabledCount;
         const std::wstring prefix = L"第 " + std::to_wstring(i + 1) + L" 步：";
-
-        if (!IsValidStepType(static_cast<int>(step.type))) {
+        std::wstring detail;
+        if (!ValidateStepFields(step, &detail)) {
             if (error) {
-                *error = prefix + L"步骤类型无效。";
+                *error = prefix + detail + L"。";
             }
             return false;
-        }
-        if (StepUsesCoords(step.type)) {
-            if (step.x < -kMaxCoordAbs || step.x > kMaxCoordAbs || step.y < -kMaxCoordAbs ||
-                step.y > kMaxCoordAbs) {
-                if (error) {
-                    *error = prefix + L"坐标超出允许范围（±" + std::to_wstring(kMaxCoordAbs) + L"）。";
-                }
-                return false;
-            }
-        }
-        if (step.type == StepType::KeyPress) {
-            KeyCombo combo{};
-            std::wstring keyError;
-            if (!ParseKeyCombo(step.key, combo, &keyError)) {
-                if (error) {
-                    *error = prefix + L"按键格式无效，" + keyError + L"。";
-                }
-                return false;
-            }
         }
     }
     if (enabledCount == 0) {

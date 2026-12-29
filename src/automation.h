@@ -94,6 +94,10 @@ bool ParseKeyCombo(const std::wstring& input, KeyCombo& out, std::wstring* error
 std::wstring KeyComboDisplay(const KeyCombo& combo);
 std::wstring ParseKeyDisplay(const std::wstring& input);
 
+// Checks one step's parameters (ignores `enabled`). Returns false and fills
+// `error` with a short message (no "第 N 步：" prefix) for the first problem.
+bool ValidateStepFields(const Step& step, std::wstring* error = nullptr);
+
 // Checks every enabled step. Returns false and fills `error` for the first problem.
 bool ValidateSequence(const std::vector<Step>& steps, std::wstring* error = nullptr);
 

@@ -1,7 +1,8 @@
 param(
     [Parameter(Mandatory = $true)][string]$Exe,
     [Parameter(Mandatory = $true)][string]$Out,
-    [int]$WaitMs = 1500
+    [int]$WaitMs = 1500,
+    [string]$FileArg = ""
 )
 
 Add-Type -AssemblyName System.Drawing
@@ -19,7 +20,11 @@ public class Win32Cap {
 "@
 
 [Win32Cap]::SetProcessDPIAware() | Out-Null
-$p = Start-Process -FilePath $Exe -PassThru
+if ($FileArg) {
+    $p = Start-Process -FilePath $Exe -ArgumentList @("`"$FileArg`"") -PassThru
+} else {
+    $p = Start-Process -FilePath $Exe -PassThru
+}
 Start-Sleep -Milliseconds $WaitMs
 $p.Refresh()
 if ($p.HasExited) {

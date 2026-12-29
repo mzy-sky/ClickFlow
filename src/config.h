@@ -18,8 +18,26 @@ struct AppConfig {
 
 AppConfig MakeDefaultConfig();
 
+// User preferences (applied to newly created documents and the coordinate picker).
+struct AppPreferences {
+    int defaultLoopCount = 0;
+    int defaultLoopIntervalMs = 300;
+    int defaultStartDelaySec = 2;
+    bool defaultMinimizeOnStart = true;
+    int pickCountdownSec = 3;
+    bool blueprintGridSnap = true;
+};
+
+AppPreferences MakeDefaultPreferences();
+
 // %APPDATA%\ClickFlow\config.ini (falls back to the executable directory).
 std::wstring DefaultConfigPath();
+// %APPDATA%\ClickFlow\preferences.ini (same directory as the config file).
+std::wstring PreferencesPath();
+bool LoadPreferences(AppPreferences& prefs, std::wstring* error = nullptr);
+bool SavePreferences(const AppPreferences& prefs, std::wstring* error = nullptr);
+bool LoadPreferencesFile(const std::wstring& path, AppPreferences& prefs, std::wstring* error = nullptr);
+bool SavePreferencesFile(const std::wstring& path, const AppPreferences& prefs, std::wstring* error = nullptr);
 
 // The file format is a small UTF-8 key=value text file. Strings are hex encoded
 // so arbitrary Unicode text (including Chinese, newlines and '=') round-trips safely.

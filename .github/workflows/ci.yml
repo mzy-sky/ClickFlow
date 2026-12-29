@@ -34,5 +34,6 @@ jobs:
       - name: Build (Release)
         run: cmake --build build --config Release --parallel
 
-      - name: Core unit tests
-        run: ctest --test-dir build -C Release -R ClickFlowCoreTests --output-on-failure
+      # 只跑不依赖交互桌面的单元测试；E2E 需要真实前台窗口，留给本机验证
+      - name: Unit tests (core + CFAS/blueprint)
+        run: ctest --test-dir build -C Release -R "ClickFlowCoreTests|ClickFlowBlueprintTests" --output-on-failure

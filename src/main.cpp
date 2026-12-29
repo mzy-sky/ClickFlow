@@ -3,6 +3,9 @@
 #include <commctrl.h>
 #include <objidl.h>
 #include <gdiplus.h>
+#include <shellapi.h>
+
+#include <string>
 
 #include "app.h"
 #include "ui_controls.h"
@@ -27,10 +30,21 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCmd) {
         return 2;
     }
 
+    // Optional first command line argument: a .cfas (or legacy .ini) file to open.
+    std::wstring initialPath;
+    int argc = 0;
+    LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    if (argv != nullptr) {
+        if (argc > 1 && argv[1] != nullptr) {
+            initialPath = argv[1];
+        }
+        LocalFree(argv);
+    }
+
     int exitCode = 0;
     {
         clickflow::App app;
-        if (!app.Create(instance, showCmd)) {
+        if (!app.Create(instance, showCmd, initialPath)) {
             exitCode = 3;
         } else {
             exitCode = app.RunMessageLoop();

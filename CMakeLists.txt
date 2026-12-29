@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 
-project(ClickFlow VERSION 1.0.0 LANGUAGES CXX)
+project(ClickFlow VERSION 1.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -16,6 +16,9 @@ endif()
 add_library(clickflow_core STATIC
     src/automation.cpp
     src/config.cpp
+    src/script.cpp
+    src/cfas.cpp
+    src/blueprint.cpp
 )
 
 target_include_directories(clickflow_core PUBLIC src)
@@ -41,6 +44,8 @@ target_link_libraries(clickflow_core PUBLIC user32 gdi32 winmm)
 add_executable(ClickFlow WIN32
     src/main.cpp
     src/app.cpp
+    src/app_blueprint.cpp
+    src/app_dialogs.cpp
     src/ui_controls.cpp
     resources/app.rc
 )
@@ -72,6 +77,7 @@ target_link_libraries(ClickFlow PRIVATE
     uxtheme
     shell32
     advapi32
+    comdlg32
 )
 
 # ---------------------------------------------------------------------------
@@ -92,6 +98,18 @@ if(CLICKFLOW_BUILD_TESTS)
     target_link_libraries(ClickFlowTests PRIVATE clickflow_core)
     add_test(NAME ClickFlowCoreTests COMMAND ClickFlowTests)
 
+    # CFAS file format, preferences and blueprint engine tests (no UI needed).
+    add_executable(ClickFlowBlueprintTests
+        tests/test_blueprint.cpp
+    )
+    target_include_directories(ClickFlowBlueprintTests PRIVATE src)
+    target_compile_definitions(ClickFlowBlueprintTests PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
+    if(MSVC)
+        target_compile_options(ClickFlowBlueprintTests PRIVATE /W4 /utf-8 /permissive- /Zc:__cplusplus)
+    endif()
+    target_link_libraries(ClickFlowBlueprintTests PRIVATE clickflow_core)
+    add_test(NAME ClickFlowBlueprintTests COMMAND ClickFlowBlueprintTests)
+
     # Interactive end-to-end test: uses SendInput against a real test window.
     add_executable(ClickFlowE2E
         tests/e2e_harness.cpp
@@ -103,6 +121,17 @@ if(CLICKFLOW_BUILD_TESTS)
     endif()
     target_link_libraries(ClickFlowE2E PRIVATE clickflow_core)
     add_test(NAME ClickFlowE2ETest COMMAND ClickFlowE2E)
+
+    # Generates the example .cfas documents in examples/.
+    add_executable(ClickFlowMakeExamples
+        tools/make_examples.cpp
+    )
+    target_include_directories(ClickFlowMakeExamples PRIVATE src)
+    target_compile_definitions(ClickFlowMakeExamples PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
+    if(MSVC)
+        target_compile_options(ClickFlowMakeExamples PRIVATE /W4 /utf-8 /permissive- /Zc:__cplusplus)
+    endif()
+    target_link_libraries(ClickFlowMakeExamples PRIVATE clickflow_core)
 
     # Helper window used by tools/ui_smoke.ps1 to drive the real GUI application.
     add_executable(ClickFlowUiHost

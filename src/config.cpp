@@ -140,6 +140,92 @@ std::wstring WindowsErrorText(DWORD code) {
     return message;
 }
 
+// Writes UTF-8 text with BOM through a temporary file and atomically replaces
+// the target. Shared by config / preferences saving.
+bool WriteUtf8BomAtomic(const std::wstring& path, const std::wstring& text, std::wstring* error) {
+    auto fail = [&](const std::wstring& message) {
+        if (error) {
+            *error = message;
+        }
+        return false;
+    };
+
+    std::error_code ec;
+    const std::filesystem::path target(path);
+    if (target.has_parent_path()) {
+        std::filesystem::create_directories(target.parent_path(), ec);
+    }
+
+    const std::string utf8 = WideToUtf8(text);
+    std::string bytes;
+    bytes.reserve(utf8.size() + 3);
+    bytes.append("\xEF\xBB\xBF", 3);
+    bytes += utf8;
+
+    const std::wstring tempPath = path + L".tmp";
+    HANDLE file = CreateFileW(tempPath.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) {
+        return fail(L"无法写入配置文件：" + WindowsErrorText(GetLastError()));
+    }
+    DWORD written = 0;
+    const BOOL writeOk = WriteFile(file, bytes.data(), static_cast<DWORD>(bytes.size()), &written, nullptr);
+    const DWORD writeError = writeOk ? ERROR_SUCCESS : GetLastError();
+    CloseHandle(file);
+    if (!writeOk || written != static_cast<DWORD>(bytes.size())) {
+        DeleteFileW(tempPath.c_str());
+        return fail(L"写入配置文件失败：" + WindowsErrorText(writeError));
+    }
+    if (!MoveFileExW(tempPath.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+        const DWORD moveError = GetLastError();
+        DeleteFileW(tempPath.c_str());
+        return fail(L"替换配置文件失败：" + WindowsErrorText(moveError));
+    }
+    return true;
+}
+
+// Reads a UTF-8 (optionally BOM-prefixed) text file up to kMaxConfigBytes.
+bool ReadTextFileUtf8(const std::wstring& path, std::wstring& content, std::wstring* error) {
+    auto fail = [&](const std::wstring& message) {
+        if (error) {
+            *error = message;
+        }
+        return false;
+    };
+    HANDLE file = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
+                              FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) {
+        const DWORD code = GetLastError();
+        if (code == ERROR_FILE_NOT_FOUND || code == ERROR_PATH_NOT_FOUND) {
+            return fail(L"尚未创建配置文件");
+        }
+        return fail(L"无法读取配置文件：" + WindowsErrorText(code));
+    }
+    LARGE_INTEGER fileSize{};
+    if (!GetFileSizeEx(file, &fileSize) || fileSize.QuadPart > static_cast<LONGLONG>(kMaxConfigBytes)) {
+        CloseHandle(file);
+        return fail(L"配置文件过大或无法读取");
+    }
+    std::string bytes(static_cast<size_t>(fileSize.QuadPart), '\0');
+    DWORD totalRead = 0;
+    while (totalRead < bytes.size()) {
+        DWORD readNow = 0;
+        const DWORD remaining = static_cast<DWORD>(bytes.size() - totalRead);
+        if (!ReadFile(file, bytes.data() + totalRead, remaining, &readNow, nullptr) || readNow == 0) {
+            break;
+        }
+        totalRead += readNow;
+    }
+    CloseHandle(file);
+    bytes.resize(totalRead);
+    size_t offset = 0;
+    if (bytes.size() >= 3 && static_cast<unsigned char>(bytes[0]) == 0xEF &&
+        static_cast<unsigned char>(bytes[1]) == 0xBB && static_cast<unsigned char>(bytes[2]) == 0xBF) {
+        offset = 3;
+    }
+    content = Utf8ToWide(bytes.data() + offset, bytes.size() - offset);
+    return true;
+}
+
 }  // namespace
 
 AppConfig MakeDefaultConfig() {
@@ -166,6 +252,109 @@ std::wstring DefaultConfigPath() {
         base = L".";
     }
     return base + L"\\ClickFlow\\config.ini";
+}
+
+AppPreferences MakeDefaultPreferences() {
+    return AppPreferences{};
+}
+
+std::wstring PreferencesPath() {
+    std::wstring path = DefaultConfigPath();
+    const size_t slash = path.find_last_of(L"\\/");
+    if (slash != std::wstring::npos) {
+        path.resize(slash + 1);
+        path += L"preferences.ini";
+    }
+    return path;
+}
+
+bool LoadPreferencesFile(const std::wstring& path, AppPreferences& prefs, std::wstring* error) {
+    auto fail = [&](const std::wstring& message) {
+        if (error) {
+            *error = message;
+        }
+        return false;
+    };
+
+    std::wstring content;
+    if (!ReadTextFileUtf8(path, content, error)) {
+        return false;
+    }
+    if (content.empty()) {
+        return fail(L"偏好设置文件为空或编码无效");
+    }
+
+    AppPreferences loaded;
+    bool hasVersion = false;
+    size_t lineStart = 0;
+    while (lineStart <= content.size()) {
+        size_t lineEnd = content.find(L'\n', lineStart);
+        if (lineEnd == std::wstring::npos) {
+            lineEnd = content.size();
+        }
+        std::wstring line = content.substr(lineStart, lineEnd - lineStart);
+        if (!line.empty() && line.back() == L'\r') {
+            line.pop_back();
+        }
+        const std::wstring trimmedLine = TrimWhitespace(line);
+        if (!trimmedLine.empty() && trimmedLine[0] != L'#') {
+            const size_t equals = line.find(L'=');
+            if (equals != std::wstring::npos) {
+                const std::wstring key = TrimWhitespace(line.substr(0, equals));
+                const std::wstring value = TrimWhitespace(line.substr(equals + 1));
+                int v = 0;
+                if (key == L"version") {
+                    if (!TryParseInt(value, v) || v != 1) {
+                        return fail(L"不支持的偏好设置版本");
+                    }
+                    hasVersion = true;
+                } else if (key == L"default_loop_count" && TryParseInt(value, v)) {
+                    loaded.defaultLoopCount = ClampInt(v, 0, kMaxRounds);
+                } else if (key == L"default_loop_interval_ms" && TryParseInt(value, v)) {
+                    loaded.defaultLoopIntervalMs = ClampInt(v, 0, kMaxWaitMs);
+                } else if (key == L"default_start_delay_sec" && TryParseInt(value, v)) {
+                    loaded.defaultStartDelaySec = ClampInt(v, 0, kMaxStartDelaySec);
+                } else if (key == L"default_minimize_on_start" && TryParseInt(value, v)) {
+                    loaded.defaultMinimizeOnStart = (v != 0);
+                } else if (key == L"pick_countdown_sec" && TryParseInt(value, v)) {
+                    loaded.pickCountdownSec = ClampInt(v, 1, 10);
+                } else if (key == L"blueprint_grid_snap" && TryParseInt(value, v)) {
+                    loaded.blueprintGridSnap = (v != 0);
+                }
+            }
+        }
+        if (lineEnd >= content.size()) {
+            break;
+        }
+        lineStart = lineEnd + 1;
+    }
+    if (!hasVersion) {
+        return fail(L"偏好设置文件缺少版本信息");
+    }
+    prefs = loaded;
+    return true;
+}
+
+bool SavePreferencesFile(const std::wstring& path, const AppPreferences& prefs, std::wstring* error) {
+    std::wstring text;
+    text += L"version=1\r\n";
+    text += L"default_loop_count=" + std::to_wstring(ClampInt(prefs.defaultLoopCount, 0, kMaxRounds)) + L"\r\n";
+    text += L"default_loop_interval_ms=" + std::to_wstring(ClampInt(prefs.defaultLoopIntervalMs, 0, kMaxWaitMs)) +
+            L"\r\n";
+    text += L"default_start_delay_sec=" + std::to_wstring(ClampInt(prefs.defaultStartDelaySec, 0, kMaxStartDelaySec)) +
+            L"\r\n";
+    text += L"default_minimize_on_start=" + std::to_wstring(prefs.defaultMinimizeOnStart ? 1 : 0) + L"\r\n";
+    text += L"pick_countdown_sec=" + std::to_wstring(ClampInt(prefs.pickCountdownSec, 1, 10)) + L"\r\n";
+    text += L"blueprint_grid_snap=" + std::to_wstring(prefs.blueprintGridSnap ? 1 : 0) + L"\r\n";
+    return WriteUtf8BomAtomic(path, text, error);
+}
+
+bool LoadPreferences(AppPreferences& prefs, std::wstring* error) {
+    return LoadPreferencesFile(PreferencesPath(), prefs, error);
+}
+
+bool SavePreferences(const AppPreferences& prefs, std::wstring* error) {
+    return SavePreferencesFile(PreferencesPath(), prefs, error);
 }
 
 bool LoadConfigFile(const std::wstring& path, AppConfig& config, std::wstring* error) {
